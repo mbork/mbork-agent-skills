@@ -483,6 +483,11 @@ TO-MBORK or CLOSED, claude's on TO-CLAUDE."
                               (mbork-discussion--headline-text thread) slip))))
                 (mbork-discussion--thread-states))))
 
+(defconst mbork-discussion-hand-off "/ping-pong"
+  "What `mbork-discussion-ping-pong' copies before the file name.
+The command of the ping-pong launcher skill, so that pasting the copy
+always loads the rules; a bare \"ping-pong\" in a message works too.")
+
 (defun mbork-discussion--repo-relative (file)
   "FILE relative to the root of its git repository.
 Outside a repository, FILE abbreviated, so it still names one file."
@@ -492,7 +497,7 @@ Outside a repository, FILE abbreviated, so it still names one file."
       (abbreviate-file-name file))))
 
 (defun mbork-discussion--ping-pong (buffer)
-  "Save BUFFER, report what claude will find there, copy \"ping-pong FILE\".
+  "Save BUFFER, report what claude will find there, copy \"/ping-pong FILE\".
 FILE is BUFFER's file relative to its repository root, which is where
 claude runs, so the hand-off names the file to answer in.  Reports the
 TO-CLAUDE count, anything else the workflow says waits on claude, and any
@@ -508,7 +513,7 @@ usually a forgotten flip."
                    (format "%d in TO-CLAUDE, %d more waiting" threads others)))
            (slips (mbork-discussion--slips))
            (slips-text (if slips (concat "Slips: " (string-join slips "; ")) ""))
-           (hand-off (concat "ping-pong "
+           (hand-off (concat mbork-discussion-hand-off " "
                              (mbork-discussion--repo-relative buffer-file-name))))
       (if (zerop count)
           (progn (ding)
@@ -983,7 +988,7 @@ Threads (in any discussion file)
   x  close the thread at point.  Refuses when the last entry is yours,
      or on TO-CLAUDE when claude spoke last.  C-u: close anyway
   g  save this file, count TO-CLAUDE, report state slips, copy
-     \"ping-pong <file>\" for claude
+     \"/ping-pong <file>\" for claude
 
 Ask
   q  ask here: from a source buffer, a question about point; prompts for

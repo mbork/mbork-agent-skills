@@ -144,14 +144,15 @@ The keyword names **whose turn it is**, not who spoke:
 
 ## "ping-pong" means: take your turn
 
-mbork's code-word. It appears on its own or inside a longer message, in one of
-two forms:
+mbork's code-word, and a command: `/ping-pong` is a launcher skill that loads
+this one. The word appears on its own or inside a longer message, the command
+with or without an argument -- two forms either way:
 
-- **`ping-pong <file>`** -- the form mbork's Elisp copies (`C-c r g`), with the
-  path relative to the repository root. Take your turn in that file only;
-  `mbork-discussion-state-batch` on it (below) lists what is waiting. The path
-  goes into shell commands in single quotes, as `'<file>'` below; refuse one
-  that contains a quote.
+- **`ping-pong <file>`** -- the form mbork's Elisp copies (`C-c r g`, as
+  `/ping-pong <file>`), with the path relative to the repository root. Take
+  your turn in that file only; `mbork-discussion-state-batch` on it (below)
+  lists what is waiting. The path goes into shell commands in single quotes, as
+  `'<file>'` below; refuse one that contains a quote.
 - **bare "ping-pong"** -- take your turn in every discussion file under
   `mbork.local/` that has something waiting. Find them mechanically, in one go:
 
