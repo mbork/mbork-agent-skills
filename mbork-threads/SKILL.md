@@ -5,8 +5,9 @@ description: >
   TO-MBORK / CLOSED threads with append-only, timestamped entries, their lint
   and state checks, and the "ping-pong" hand-off.  Use whenever reading,
   answering or writing threads in such a file (any Org file whose TODO
-  keywords include TO-CLAUDE, usually under mbork.local/), and whenever mbork
-  says "ping-pong".
+  keywords include TO-CLAUDE, usually under mbork.local/), whenever mbork
+  says "ping-pong", and when he asks to discuss something in a file -- a plan,
+  a design note, a draft, open questions (mbork.local/discussions/).
 ---
 
 # mbork-threads
@@ -25,9 +26,18 @@ commands use it to find the Elisp.
   threads and entries, the keywords, state slips, "ping-pong", the lock-file
   rule, the lint and the state check. Read it before reading, answering or
   writing any thread.
+- **`discuss.md`** -- discussion files about any topic in
+  `mbork.local/discussions/`: starting one, content vs threads, settling. Read
+  it with `threads.md` when starting or continuing such a discussion.
 
 ## The Elisp
 
 `mbork-threads.el` loads everything; every batch command in these files loads
 it with `emacs --batch -l <skill-dir>/mbork-threads.el`. mbork loads the same
 file in his Emacs, which gives him the commands on `C-c r`.
+
+## Versioning records
+
+A settled file becomes a record, checked in to RCS with this skill's `rcs-ci`:
+`<skill-dir>/rcs-ci '<file>' '<message>'`. It keeps the file locked and editable,
+and creates `RCS/` next to the file if needed.

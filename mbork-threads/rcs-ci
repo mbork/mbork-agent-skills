@@ -1,0 +1,8 @@
+#!/bin/bash
+# rcs-ci FILE MESSAGE... — RCS check-in, keeping the working copy locked.
+# Creates RCS/ beside FILE if missing; -t- avoids the interactive
+# description prompt on a file's first-ever check-in.
+set -eu
+file=$1; shift
+mkdir -p -- "$(dirname -- "$file")/RCS"
+exec ci -l -m"$*" -t-"$*" "$file"

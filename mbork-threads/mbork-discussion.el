@@ -367,6 +367,91 @@ argument FORCE, close anyway."
      (t (mbork-discussion--set-keyword thread "CLOSED")
         (org-with-point-at thread (org-fold-hide-subtree))))))
 
+;;;; Commands: asking
+
+(defun mbork-discussion--ask-parent ()
+  "The headline a new thread asked at point goes under.
+The headline at point, or the parent of the thread point is in: threads
+do not nest inside threads."
+  (save-excursion
+    (unless (ignore-errors (org-back-to-heading t) t)
+      (user-error "Not under a headline"))
+    (let ((thread (mbork-discussion--thread-at-point)))
+      (when thread
+        (goto-char thread)
+        (unless (org-up-heading-safe)
+          (user-error "This thread has no parent headline"))))
+    (point-marker)))
+
+;;;###autoload
+(defun mbork-discussion-ask (&optional with-link)
+  "Start a TO-CLAUDE thread under the headline at point, prompting for its title.
+Inside a thread, the new one goes under that thread's parent.  With
+prefix argument WITH-LINK, also prompt for a link into a source file."
+  (interactive "P")
+  (mbork-discussion--require-buffer)
+  (let* ((parent (mbork-discussion--ask-parent))
+         (title (read-string "Question title: "))
+         (link (and with-link (mbork-discussion--read-link buffer-file-name))))
+    (mbork-discussion--insert-thread parent title link)))
+
+(defun mbork-discussion--headline-choices ()
+  "The headlines of the current buffer that are not threads.
+As (OUTLINE-PATH . MARKER), in file order."
+  (mapcar (lambda (marker)
+            (cons (org-with-point-at marker
+                    (string-join (org-get-outline-path t t) " / "))
+                  marker))
+          (mbork-discussion--map-headlines
+           (lambda () (not (mbork-discussion--thread-p))))))
+
+(defun mbork-discussion--by-mtime (files)
+  "FILES, most recently modified first."
+  (sort (copy-sequence files)
+        (lambda (a b)
+          (time-less-p (file-attribute-modification-time (file-attributes b))
+                       (file-attribute-modification-time (file-attributes a))))))
+
+;;;###autoload
+(defun mbork-discussion-ask-here ()
+  "From a source buffer, start a TO-CLAUDE thread about point.
+Prompt for the discussion file (the most recently changed one first) and
+for the headline the thread goes under; the thread links back to point."
+  (interactive)
+  (unless buffer-file-name
+    (user-error "Not visiting a file"))
+  (when (mbork-discussion-buffer-p)
+    (user-error "In a discussion file -- use `mbork-discussion-ask'"))
+  (let* ((dir (or (mbork-discussion--private-dir)
+                  (user-error "No %s above %s" mbork-discussion-private-dir
+                              default-directory)))
+         (names (mapcar (lambda (file) (file-relative-name file dir))
+                        (mbork-discussion--by-mtime (mbork-discussion--files dir))))
+         (file (expand-file-name
+                (if names
+                    (completing-read "Discussion file: " names nil t nil nil (car names))
+                  (user-error "No discussion file under %s" dir))
+                dir))
+         (source buffer-file-name)
+         (search (mbork-discussion--search-string))
+         (buffer (find-file-noselect file)))
+    (deactivate-mark)
+    (with-current-buffer buffer
+      (let* ((choices (or (mbork-discussion--headline-choices)
+                          (user-error "No headline in %s" file)))
+             (parent (cdr (assoc (completing-read "Thread goes under: " choices nil t)
+                                 choices)))
+             (title (read-string "Question title: ")))
+        (pop-to-buffer buffer)
+        (mbork-discussion--insert-thread
+         parent title (mbork-discussion--make-link source search file))))))
+
+(defun mbork-discussion--ask-here-p ()
+  "Non-nil in a file buffer below a private directory, not a discussion file."
+  (and buffer-file-name
+       (not (mbork-discussion-buffer-p))
+       (mbork-discussion--private-dir-p)))
+
 ;;;; Commands: hand-off
 
 (defun mbork-discussion--thread-states ()
@@ -802,20 +887,24 @@ Findings go to BUFFER-NAME; with none, echo CLEAR-MESSAGE."
 
 ;;;; Across files
 
+(defun mbork-discussion--private-dir ()
+  "The private directory above `default-directory', absolute, or nil."
+  (let ((root (locate-dominating-file default-directory
+                                      mbork-discussion-private-dir)))
+    (and root (file-name-as-directory
+               (expand-file-name mbork-discussion-private-dir root)))))
+
 (defun mbork-discussion--private-dir-p ()
   "Non-nil when a private directory exists above `default-directory'."
-  (locate-dominating-file default-directory mbork-discussion-private-dir))
+  (and (mbork-discussion--private-dir) t))
 
 (defun mbork-discussion--files (&optional dir)
   "Discussion files under DIR, the repository's private directory by default.
 Every Org file that declares the thread keywords, archives included."
   (let ((dir (or dir
-                 (let ((root (locate-dominating-file
-                              default-directory mbork-discussion-private-dir)))
-                   (unless root
-                     (user-error "No %s above %s" mbork-discussion-private-dir
-                                 default-directory))
-                   (expand-file-name mbork-discussion-private-dir root)))))
+                 (mbork-discussion--private-dir)
+                 (user-error "No %s above %s" mbork-discussion-private-dir
+                             default-directory))))
     (seq-filter (lambda (file)
                   (and (file-regular-p file)
                        (not (string-prefix-p ".#" (file-name-nondirectory file)))
@@ -896,6 +985,13 @@ Threads (in any discussion file)
   g  save this file, count TO-CLAUDE, report state slips, copy
      \"ping-pong <file>\" for claude
 
+Ask
+  q  ask here: from a source buffer, a question about point; prompts for
+     the discussion file (the most recently changed first) and the
+     headline it goes under, and links back to point
+  Q  ask in this file: a question under the headline at point (inside
+     a thread, under its parent).  C-u: also prompt for a link
+
 Across files (anywhere in a repository with a private directory)
   w  an agenda of the TO-MBORK threads in every discussion file of the
      repo.  C-u: the TO-CLAUDE ones
@@ -921,6 +1017,11 @@ between them, in registration order."
              ("r" "reply" mbork-discussion-reply)
              ("x" "close" mbork-discussion-close-thread)
              ("g" "ping-pong" mbork-discussion-ping-pong)]
+            ["Ask"
+             ("q" "ask here" mbork-discussion-ask-here
+              :if mbork-discussion--ask-here-p)
+             ("Q" "ask in this file" mbork-discussion-ask
+              :if mbork-discussion-buffer-p)]
             ["Across files"
              :if mbork-discussion--private-dir-p
              ("w" "waiting on me" mbork-discussion-agenda)])
