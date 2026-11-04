@@ -7,7 +7,11 @@ description: >
   answering or writing threads in such a file (any Org file whose TODO
   keywords include TO-CLAUDE, usually under mbork.local/), whenever mbork
   says "ping-pong", and when he asks to discuss something in a file -- a plan,
-  a design note, a draft, open questions (mbork.local/discussions/).
+  a design note, a draft, open questions (mbork.local/discussions/).  In a
+  repo that opts in to the human-review workflow (its CLAUDE.local.md says
+  so, or mbork does during the session), also when presenting a commit's
+  worth of work for review, bringing mbork.local/human-review.org up to date
+  (reading order, commit message, test plan), or archiving it.
 ---
 
 # mbork-threads
@@ -29,12 +33,19 @@ commands use it to find the Elisp.
 - **`discuss.md`** -- discussion files about any topic in
   `mbork.local/discussions/`: starting one, content vs threads, settling. Read
   it with `threads.md` when starting or continuing such a discussion.
+- **`human-review.md`** -- mbork reviewing claude's work before committing it,
+  through `mbork.local/human-review.org`: writing the file, keeping it up to
+  date, its checks. **Opt-in per repo**; the file says how a repo opts in.
+- **`human-review-archive.md`** -- archiving a review once its commit lands,
+  and keeping archive names in step with rewritten commits.
 
 ## The Elisp
 
 `mbork-threads.el` loads everything; every batch command in these files loads
 it with `emacs --batch -l <skill-dir>/mbork-threads.el`. mbork loads the same
-file in his Emacs, which gives him the commands on `C-c r`.
+file in his Emacs, which gives him the commands on `C-c r`. The parts:
+`mbork-discussion.el` (threads, the shared checks, the menu) and
+`mbork-human-review.el` (the human-review workflow).
 
 ## Versioning records
 

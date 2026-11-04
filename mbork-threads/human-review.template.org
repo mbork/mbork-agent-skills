@@ -1,0 +1,96 @@
+#+TITLE: Review: <what>
+
+# Template for mbork.local/human-review.org.  Copy, fill the angle brackets,
+# delete these comment lines.  human-review.org is not versioned until its
+# commit lands and it moves to mbork.local/human-reviews/ as a record.
+
+Working tree against ~<base commit>~, to be <committed | amended into ~<subject>~>.
+Files: <list>.
+
+* How this file works
+Two TODO sequences, declared in =* Org setup= at the bottom: =C-c C-t= cycles
+within one, =C-u C-c C-t= picks across both.
+
+Reading order: =TODO= -> =DONE= is *reading* progress only. The git index stays
+the record of what is reviewed -- staged means reviewed.
+
+Test plan: =TODO= -> =DONE= means the step was carried out and behaved as
+described.
+
+Threads: the keyword names *whose turn it is*, not who spoke.
+- =TO-CLAUDE= -- waiting on claude: unanswered.
+- =TO-MBORK=  -- waiting on mbork: answered, unread.
+- =CLOSED=    -- settled. *Only mbork sets this*, never claude.
+Entries are list items =- <who> [2026-09-19 Fri 11:02] ...= -- a full inactive
+Org timestamp -- oldest first, separated by a blank line; append only, and
+whoever writes flips the heading to the other's turn. *The dash sits in
+column 0*, whatever the heading level, with continuation lines at two spaces
+and nothing else indented to match a headline.
+A thread about one change is nested under its reading-order item; the =Threads=
+section is for what spans the whole change.
+
+How reviews are *run* -- reporting, state slips, links and scope lines,
+archiving -- lives in the =mbork-threads= skill, so that it is not frozen into
+every archived review.
+
+* Commit message
+# Lives here, not only in chat, and is updated whenever the change is -- a
+# message that stopped matching the diff is worse than none.
+
+#+begin_example
+<subject>
+
+<body>
+#+end_example
+
+* Reading order
+# Core change first, then its consumers, then tests. One line per item saying
+# what to check there. Links go on the line BELOW the headline, and use search
+# strings rather than line numbers -- they survive staging.
+# CHECK EACH LINK IS UNIQUE (rg -c) before writing it: a name is used in more
+# places than it is defined, so in LOGO ::SQUARE lands on a call rather than
+# on TO SQUARE. No unique name -> a unique comment line (REM ...), or a line
+# number. Right beats pretty.
+** TODO <item>
+   [[file:../<path>::<search string>]]
+   Scope: <what the hunks cover -- ALWAYS with a working-tree line range, names
+   or not: ~SQUARE~ (124-162); several disjoint spans get several ranges. A
+   name alone never says how much; a range alone rots. Together they self-check:
+   a range that no longer holds the name shows the reader the rot.>
+   <what to check here>
+
+*** TO-CLAUDE <question about this item>
+- mbork [YYYY-MM-DD Day HH:MM] <question>
+
+* Changed since <the review / the last round>
+# Only for new hunks in items mbork has already seen; unseen items are
+# rewritten in place instead (see the skill). Delete the section while there
+# is nothing to list -- so nothing gets re-read for nothing, and nothing new
+# gets skipped.
+  - <change>: <why>
+
+* Threads
+# Only what spans the whole change; per-item questions nest above.
+
+** TO-CLAUDE <question>
+   [[file:../<path>::<search string>]]
+- mbork [YYYY-MM-DD Day HH:MM] <question>
+
+* Checks
+# The project's own lint, type-check and test commands, one per line, each
+# with its result after the --, e.g. ~RUN~ -- HELLO forever, BREAK at 20.
+  ~<lint>~ --
+  ~<type check>~ --
+  ~<tests>~ --
+
+* Test plan
+# Manual steps for a user-visible change; delete the section when there is
+# none. Say so in any step whose effects are irreversible or outward-facing.
+** TODO <step>
+   <what to do, and what should happen -- e.g. type =10 PRINT "HELLO"= and
+   =20 GOTO 10=, then =RUN=: HELLO scrolls until BREAK>
+
+* Org setup
+#+STARTUP: content
+#+TODO: TODO(t) | DONE(d)
+#+TODO: TO-CLAUDE(c) TO-MBORK(m) | CLOSED(x)
