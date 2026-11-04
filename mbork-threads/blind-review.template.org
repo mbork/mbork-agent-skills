@@ -1,0 +1,70 @@
+#+TITLE: Blind review: <target>
+
+# Template for mbork.local/blind-reviews/<name>.org.  Copy, fill the angle
+# brackets, delete these comment lines.  The reviewed diff sits next to it as
+# <name>.diff, the raw reviewer reports as <name>.raw.txt.
+
+Target: <working tree | ~<hash>~ <subject> | ~<A>..<B>~ (N commits)>, base ~<commit>~.
+<For a commit or range, if so: Working tree differs from the target; trust the As reviewed links.>
+Reviewed diff: [[file:<name>.diff]].  Raw reports: [[file:<name>.raw.txt]].
+Lenses: <lens tag> (<tier>), ...  -- e.g. correctness (expensive), dry (average).
+Why these lenses: <the change's class, and what was dropped>.
+Cap: <tier> (lowered: <lenses> | none).  Rounds: <N>.  Thorough: <yes | no>.
+Stripped: <private paths | nothing>.
+
+* How this file works
+Two TODO sequences, declared in =* Org setup= at the bottom: =C-c C-t= cycles
+within one, =C-u C-c C-t= picks across both.
+
+Findings, in recommended order: =TODO= until decided.  mbork decides:
+=FIX= (=C-c r f=) -- claude is to fix it; =WONTFIX=, =INVALID=, or =LATER= --
+valid, not now -- with the reason, if any, in a =REASON= property (=C-c r R=).
+=FIXED= -- claude fixed it and says which files below the finding; only claude
+sets it.  Priority: =[#A]= critical, =[#B]= major, =[#C]= minor.  Tags: the
+lenses that raised it, and =breaking= when deferring the fix breaks someone
+later.
+
+Threads: the keyword names *whose turn it is*, not who spoke.
+- =TO-CLAUDE= -- waiting on claude: unanswered.
+- =TO-MBORK=  -- waiting on mbork: answered, unread.
+- =CLOSED=    -- settled. *Only mbork sets this*, never claude.
+Entries are list items =- <who> [2026-09-19 Fri 11:02] ...= -- a full inactive
+Org timestamp -- oldest first, separated by a blank line; append only, and
+whoever writes flips the heading to the other's turn.  *The dash sits in
+column 0*, whatever the heading level.
+
+How reviews are *run* lives in the =mbork-threads= skill, so that it is not
+frozen into every review.
+
+* Findings
+# Sorted in recommended order, not by severity alone; see the skill.
+** TODO [#B] <one-line problem>                              :<lens>:<lens>:
+   :PROPERTIES:
+   :CUSTOM_ID: f<N>
+   :Effort:   <0:05 | 0:15 | 1:00 | 4:00>
+   :SLOC:     <N | unknown>
+   :DEFERRED: <safe later | breaking later>: <what breaks>
+   :RAISED:   <N lenses, M/R rounds>
+   :END:
+   [[file:../../<path>::<search string>]]
+   As reviewed: [[file:<name>.diff::<search string>]]
+   <problem>.  Fix: <fix>.
+   Recommendation: <fix now | defer | skip> -- <why>.
+
+*** TO-MBORK <question claude has about it, if any>
+- claude [YYYY-MM-DD Day HH:MM] <question>
+
+* Dropped
+# Speculative or contradicted findings, one line each with the lens and the
+# reason, so a suppressed real bug is visible as text.  Delete if none.
+- <lens>: <finding> -- <why dropped>
+
+* Counts
+| lens | raw | kept | dropped |
+|------+-----+------+---------|
+|      |     |      |         |
+
+* Org setup
+#+STARTUP: content
+#+TODO: TODO(t) FIX(f) | FIXED(d) WONTFIX(w) INVALID(i) LATER(l)
+#+TODO: TO-CLAUDE(c) TO-MBORK(m) | CLOSED(x)

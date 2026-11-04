@@ -12,6 +12,7 @@
 
 (require 'mbork-discussion)
 (require 'mbork-human-review)
+(require 'mbork-blind-review)
 
 (provide 'mbork-threads)
 

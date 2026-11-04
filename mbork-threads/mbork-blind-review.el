@@ -1,0 +1,323 @@
+;;; mbork-blind-review.el --- Checks for blind-review files  -*- lexical-binding: t; -*-
+
+;;; Commentary:
+
+;; The lint and the state check for the Org files /blind-review writes to
+;; mbork.local/blind-reviews/.  A finding is a level-2 headline under
+;; `* Findings', in TODO until mbork decides it: FIX (claude is to fix it,
+;; then sets FIXED), WONTFIX, INVALID or LATER.  Threads, entries, the
+;; hand-off and the menu on C-c r come from `mbork-discussion'; this file
+;; registers its checks, its commands and its menu column there.  Part of
+;; the mbork-threads skill; load it through mbork-threads.el.
+
+;;; Code:
+
+(require 'org)
+(require 'subr-x)
+(require 'cl-lib)
+(eval-and-compile
+  (add-to-list 'load-path (file-name-directory
+                           (or load-file-name byte-compile-current-file
+                               buffer-file-name))))
+(require 'mbork-discussion)
+
+(defconst mbork-blind-review-finding-keywords
+  '("TODO" "FIX" "FIXED" "WONTFIX" "INVALID" "LATER")
+  "The finding sequence.
+Not done: TODO (undecided) and FIX (mbork wants it fixed, so it waits on
+claude).  Done: FIXED (claude's), WONTFIX, INVALID and LATER (mbork's;
+LATER is valid but deferred, so it is not a rejection).")
+
+;;;; Findings
+
+(defun mbork-blind-review-buffer-p ()
+  "Non-nil when the current buffer visits a blind-review file."
+  (and (mbork-discussion-buffer-p)
+       (string-match-p "/blind-reviews/[^/]+\\.org\\'" buffer-file-name)))
+
+(defun mbork-blind-review--finding-at-point ()
+  "Marker of the finding enclosing point, or nil."
+  (save-excursion
+    (when (ignore-errors (org-back-to-heading t) t)
+      (while (and (> (org-current-level) 2) (org-up-heading-safe)))
+      (let ((here (point-marker)))
+        (seq-find (lambda (m) (= m here)) (mbork-blind-review--findings))))))
+
+(defun mbork-blind-review--findings (&optional keyword)
+  "Markers of all findings, only those in KEYWORD if non-nil."
+  (let ((section (mbork-discussion--section "Findings")))
+    (when section
+      (let ((end (org-with-point-at section
+                   (save-excursion (org-end-of-subtree t t) (point)))))
+        (seq-filter
+         (lambda (marker)
+           (and (< section marker end)
+                (org-with-point-at marker
+                  (and (= (org-current-level) 2)
+                       (or (null keyword)
+                           (equal (org-get-todo-state) keyword))))))
+         (mbork-discussion--map-headlines #'always))))))
+
+;;;; Reading
+
+(defun mbork-blind-review--goto-next (backward)
+  "Move to the next unread answer, else the next undecided finding.
+Backwards if BACKWARD.  A finding's first link opens in another window."
+  (unless (mbork-blind-review-buffer-p)
+    (user-error "Not in a blind-review file"))
+  (let* ((from (point))
+         (thread (mbork-discussion--pick (mbork-discussion--threads "TO-MBORK")
+                                         from backward))
+         (finding (and (not thread)
+                       (mbork-discussion--pick (mbork-blind-review--findings "TODO")
+                                               from backward))))
+    (cond (thread (mbork-discussion--open-thread thread))
+          (finding
+           (goto-char finding)
+           (org-fold-show-context 'link-search)
+           (org-fold-show-entry)
+           (let ((link (mbork-discussion--first-link finding)))
+             (when link
+               (save-excursion
+                 (org-link-open-from-string (concat "[[" link "]]")))))
+           (message "%s" (mbork-discussion--headline-text finding)))
+          (t (message "Nothing left: no TO-MBORK threads, no undecided findings")))))
+
+;;;###autoload
+(defun mbork-blind-review-next ()
+  "Go to the next unread answer (TO-MBORK), else the next undecided finding.
+A finding's link opens in another window."
+  (interactive)
+  (mbork-blind-review--goto-next nil))
+
+;;;###autoload
+(defun mbork-blind-review-prev ()
+  "Like `mbork-blind-review-next', backwards."
+  (interactive)
+  (mbork-blind-review--goto-next t))
+
+;;;; Deciding
+
+;;;###autoload
+(defun mbork-blind-review-fix ()
+  "Mark the finding at point FIX: claude is to fix it on the next ping-pong."
+  (interactive)
+  (unless (mbork-blind-review-buffer-p)
+    (user-error "Not in a blind-review file"))
+  (let ((finding (or (mbork-blind-review--finding-at-point)
+                     (user-error "Not inside a finding"))))
+    (when (equal (org-with-point-at finding (org-get-todo-state)) "FIXED")
+      (user-error "Already FIXED; set another keyword with C-c C-t first"))
+    (mbork-discussion--set-keyword finding "FIX")
+    (message "FIX: %s" (mbork-discussion--headline-text finding))))
+
+;;;###autoload
+(defun mbork-blind-review-reason ()
+  "Set the REASON property of the finding at point, prompting for it.
+The reason for a decision -- WONTFIX, INVALID, LATER -- goes here rather
+than into a thread, where an entry plus a closed thread would be a state
+slip; later reviews read it when they meet the same finding again."
+  (interactive)
+  (unless (mbork-blind-review-buffer-p)
+    (user-error "Not in a blind-review file"))
+  (let* ((finding (or (mbork-blind-review--finding-at-point)
+                      (user-error "Not inside a finding")))
+         (old (org-entry-get finding "REASON"))
+         (reason (string-trim (read-string "Reason: " old))))
+    (if (string-empty-p reason)
+        (progn (org-entry-delete finding "REASON")
+               (message "REASON removed"))
+      (org-entry-put finding "REASON" reason)
+      (message "REASON: %s" reason))))
+
+(defun mbork-blind-review--claude-waiting ()
+  "The findings waiting on claude: those in FIX, as (MARKER . LABEL)."
+  (mapcar (lambda (finding)
+            (cons finding
+                  (format "FIX: %s" (mbork-discussion--headline-text finding))))
+          (mbork-blind-review--findings "FIX")))
+
+;;;; Lint
+
+(defun mbork-blind-review--lint-findings ()
+  "Every finding: a finding keyword, a priority cookie, a unique CUSTOM_ID."
+  (let ((ids (make-hash-table :test #'equal)))
+    (dolist (finding (mbork-blind-review--findings))
+      (let ((id (org-entry-get finding "CUSTOM_ID")))
+        (cond ((null id)
+               (mbork-discussion--report finding 'error
+                                         "finding without a CUSTOM_ID"))
+              ((gethash id ids)
+               (mbork-discussion--report finding 'error
+                                         "CUSTOM_ID %s used twice" id))
+              (t (puthash id t ids))))))
+  (dolist (finding (mbork-blind-review--findings))
+    (org-with-point-at finding
+      (unless (member (org-get-todo-state) mbork-blind-review-finding-keywords)
+        (mbork-discussion--report finding 'error
+                                  "finding without one of %s"
+                                  (string-join mbork-blind-review-finding-keywords "/")))
+      (unless (string-match-p org-priority-regexp
+                              (buffer-substring-no-properties
+                               (line-beginning-position) (line-end-position)))
+        (mbork-discussion--report finding 'error
+                                  "finding without a priority cookie [#A]-[#C]")))))
+
+(defun mbork-blind-review--lint ()
+  (unless (mbork-discussion--section "Findings")
+    (mbork-discussion--report (point-min) 'error "no `* Findings' section"))
+  (mbork-discussion--lint-links)
+  (mbork-blind-review--lint-findings)
+  (mbork-discussion--lint-entries)
+  (mbork-discussion--lint-setup mbork-blind-review-finding-keywords))
+
+;;;###autoload
+(defun mbork-blind-review-lint-batch ()
+  "Lint the blind-review file named on the command line.
+One finding per line on stdout; exit 1 when there is any error."
+  (mbork-discussion--batch 'mbork-blind-review-lint-batch
+                           (lambda (file)
+                             (mbork-discussion--collect file
+                                                        #'mbork-blind-review--lint))
+                           (lambda (f) (eq (nth 1 f) 'error))
+                           "Lint: clean"))
+
+;;;; State
+
+(defun mbork-blind-review--state ()
+  "Unsettled threads, undecided findings and findings still to fix."
+  (mbork-discussion--state)
+  (dolist (finding (mbork-blind-review--findings "TODO"))
+    (mbork-discussion--report finding 'info "undecided: %s"
+                              (mbork-discussion--headline-text finding)))
+  (pcase-dolist (`(,finding . ,label) (mbork-blind-review--claude-waiting))
+    (mbork-discussion--report finding 'info "%s" label)))
+
+;;;###autoload
+(defun mbork-blind-review-state-batch ()
+  "Report what is not settled in the blind-review file on the command line.
+One per line on stdout, or \"Settled\"; exit 1 when anything is open."
+  (mbork-discussion--batch 'mbork-blind-review-state-batch
+                           (lambda (file)
+                             (mbork-discussion--collect file
+                                                        #'mbork-blind-review--state))
+                           #'identity
+                           "Settled"))
+
+;;;; Across reviews
+
+(defun mbork-blind-review--files (dir)
+  "The review files in DIR, oldest first."
+  (directory-files dir t "\\`[0-9].*[0-9a-z]\\.org\\'"))
+
+(defun mbork-blind-review--reason (finding)
+  "Why FINDING was decided as it was: its REASON property, or nil."
+  (org-entry-get finding "REASON"))
+
+(defun mbork-blind-review--dir-arg (command)
+  "The directory named on the command line, for batch COMMAND."
+  (file-name-as-directory
+   (expand-file-name (or (pop command-line-args-left)
+                         (error "Usage: -f %s DIR" command)))))
+
+;;;###autoload
+(defun mbork-blind-review-rejected-batch ()
+  "List every WONTFIX, INVALID and LATER finding in the reviews in DIR.
+DIR is named on the command line.  One line per finding: file, line,
+keyword, headline, its first link and its REASON property.
+LATER is listed too, though it is no rejection, so that a new review can
+say a finding was deferred rather than raise it as new."
+  (let ((dir (mbork-blind-review--dir-arg 'mbork-blind-review-rejected-batch)))
+    (dolist (file (mbork-blind-review--files dir))
+      (with-current-buffer (find-file-noselect file)
+        (dolist (keyword '("WONTFIX" "INVALID" "LATER"))
+          (dolist (finding (mbork-blind-review--findings keyword))
+            (princ (format "%s:%d: %s %s | %s | reason: %s\n"
+                           (file-name-nondirectory file)
+                           (line-number-at-pos finding t)
+                           keyword
+                           (mbork-discussion--headline-text finding)
+                           (or (mbork-discussion--first-link finding) "no link")
+                           (or (mbork-blind-review--reason finding) "none")))))))
+    (kill-emacs 0)))
+
+(defconst mbork-blind-review-lenses
+  '("security" "correctness" "tests" "dry" "style" "generalist")
+  "The lens tags, as findings carry them.")
+
+(defun mbork-blind-review--tiers ()
+  "The lens -> tier alist from the `Lenses:' header line of the buffer."
+  (save-excursion
+    (goto-char (point-min))
+    (when (re-search-forward "^Lenses: *\\(.*\\)$" nil t)
+      (let ((line (match-string-no-properties 1)) (start 0) acc)
+        (while (string-match "\\([A-Za-z]+\\) *(\\([a-z-]+\\))" line start)
+          (push (cons (downcase (match-string 1 line)) (match-string 2 line)) acc)
+          (setq start (match-end 0)))
+        acc))))
+
+;;;###autoload
+(defun mbork-blind-review-stats-batch ()
+  "Count findings per lens and tier, by outcome, over the reviews in DIR.
+DIR is named on the command line.  Prints an Org table: lens, tier,
+fixed, wontfix, invalid, later, undecided (TODO or FIX), and the share of
+decided findings that were INVALID."
+  (let ((dir (mbork-blind-review--dir-arg 'mbork-blind-review-stats-batch))
+        (counts (make-hash-table :test #'equal)))
+    (dolist (file (mbork-blind-review--files dir))
+      (with-current-buffer (find-file-noselect file)
+        (let ((tiers (mbork-blind-review--tiers)))
+          (dolist (finding (mbork-blind-review--findings))
+            (let ((keyword (org-with-point-at finding (org-get-todo-state))))
+              (dolist (lens (org-with-point-at finding (org-get-tags nil t)))
+                (when (member lens mbork-blind-review-lenses)
+                  (let* ((key (cons lens (or (cdr (assoc lens tiers)) "?")))
+                         (row (or (gethash key counts) (list 0 0 0 0 0))))
+                    (cl-incf (nth (pcase keyword
+                                    ("FIXED" 0) ("WONTFIX" 1) ("INVALID" 2) ("LATER" 3)
+                                    (_ 4))
+                                  row))
+                    (puthash key row counts)))))))))
+    (princ "| lens | tier | fixed | wontfix | invalid | later | undecided | invalid share |\n")
+    (princ "|------+------+-------+---------+---------+-------+-----------+---------------|\n")
+    (let (keys)
+      (maphash (lambda (k _) (push k keys)) counts)
+      (dolist (key (sort keys (lambda (a b) (string< (format "%s" a) (format "%s" b)))))
+        (pcase-let ((`(,fixed ,wontfix ,invalid ,later ,undecided) (gethash key counts)))
+          (let ((decided (+ fixed wontfix invalid later)))
+            (princ (format "| %s | %s | %d | %d | %d | %d | %d | %s |\n"
+                           (car key) (cdr key) fixed wontfix invalid later undecided
+                           (if (zerop decided) "-"
+                             (format "%d%%" (round (* 100.0 invalid) decided)))))))))
+    (kill-emacs 0)))
+
+;;;; Registration
+
+(mbork-discussion-register-workflow
+ :name "blind-review"
+ :file-p #'mbork-blind-review-buffer-p
+ :lint #'mbork-blind-review--lint
+ :state #'mbork-blind-review--state
+ :claude-waiting #'mbork-blind-review--claude-waiting
+ :menu '(["Blind review"
+          :if mbork-blind-review-buffer-p
+          ("n" "next" mbork-blind-review-next)
+          ("p" "previous" mbork-blind-review-prev)
+          ("f" "fix this finding" mbork-blind-review-fix)
+          ("R" "reason" mbork-blind-review-reason)])
+ :help "\
+Blind review (in mbork.local/blind-reviews/*.org)
+  n  next: unread answer (TO-MBORK) first, else the next undecided
+     (TODO) finding, whose link opens in the other window
+  p  previous: the same, backwards
+  f  mark the finding at point FIX: claude fixes it on the next
+     ping-pong and sets FIXED
+  R  set the REASON property of the finding at point: why it is WONTFIX,
+     INVALID or LATER.  Empty input removes it
+  Other decisions with C-c C-t: WONTFIX, INVALID, or LATER (valid, not
+  now).  FIXED is claude's.
+")
+
+(provide 'mbork-blind-review)
+
+;;; mbork-blind-review.el ends here

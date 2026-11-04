@@ -1,0 +1,61 @@
+# Blind-review findings
+
+What happens to a blind review's findings after the run (`blind-review.md`):
+fixing them, settling the file, checking fixes, and statistics over many reviews.
+The review file follows `threads.md` like any discussion file.
+
+## Deciding and fixing
+
+mbork decides each finding by its keyword, and only he sets these: `FIX` (fix it),
+`WONTFIX`, `INVALID`, or `LATER` (valid, not now). The reason for a decision, if he
+gives one, is the finding's `REASON` property -- not a thread, where an entry plus a
+closed thread would be a state slip.
+
+**Fix only `FIX` findings** -- never a `TODO` one unasked, whatever its
+recommendation. A `FIX` finding waits on you like a `TO-CLAUDE` thread, so
+"ping-pong" covers it (`threads.md`). When you have fixed it, set it to `FIXED` and
+add a line at the end of its body, `Fixed <stamp>: <files touched>`, with the stamp
+taken as `threads.md` says. If the fix moved the code its working-tree link points
+at, repoint the link; the `As reviewed:` link stays as it is.
+
+## Settling
+
+A review is settled when
+
+    emacs --batch -l <skill-dir>/mbork-threads.el \
+          -f mbork-blind-review-state-batch mbork.local/blind-reviews/<name>.org
+
+exits 0 -- no finding in `TODO` or `FIX`, no thread waiting. Only then check the three
+files in, each with `<skill-dir>/rcs-ci '<file>' '<message>'`: from then on they are a
+record.
+
+## Verify fixes (`/blind-review --verify [FILE]`)
+
+A check that `FIXED` findings are fixed. Not blind, on purpose: each checker is told what
+was wrong and what was claimed.
+
+- `FILE` is a review file; default: the newest in `mbork.local/blind-reviews/`.
+- Take every `FIXED` finding with no `Verified` line after its last `Fixed` line.
+- Spawn one fresh agent per finding, all at once (the harness file of
+  `blind-review.md`), at tier `average` (the cap applies). Give it: the finding's
+  headline, problem and fix, its working-tree link, the files the `Fixed` line names,
+  and this task: "Is this fixed in the current code? Did the fix break anything next
+  to it? Answer `fixed`, `partly` or `not fixed`, and one line why." The
+  private-paths rule holds as in `blind-review.md` §4.
+- Wait for all, then record each verdict at the end of its finding's body:
+  `Verified <stamp> (<tier>): <verdict> -- <why>`. A `partly` or `not fixed` finding goes
+  back to `FIX`: mbork already decided it should be fixed. Then lint the file.
+- In chat: the counts per verdict, nothing else.
+
+## Statistics
+
+When mbork asks how useful the lenses are, run
+
+    emacs --batch -l <skill-dir>/mbork-threads.el \
+          -f mbork-blind-review-stats-batch mbork.local/blind-reviews
+
+and show the table it prints: per lens and tier, how many findings ended `FIXED`,
+`WONTFIX`, `INVALID` or `LATER`, or are undecided (`TODO` or `FIX`), and the share of
+decided ones that were `INVALID`. A lens whose findings are mostly `INVALID` at one
+tier is a candidate for a higher base tier in `blind-review.md` §3 -- or for dropping,
+if it stays noisy there too.
