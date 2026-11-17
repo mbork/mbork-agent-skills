@@ -324,7 +324,8 @@ fails, the header says the working tree differs and the `As reviewed:` links are
 
 **Each finding** is a level-2 headline under `* Findings`, in the order of §5:
 - keyword `TODO`; priority `[#A]` critical, `[#B]` major, `[#C]` minor; the headline is the
-  one-line problem; tags are the lenses that raised it (`security`, `correctness`, `tests`,
+  problem in a short phrase, at most ~40 characters, so that it reads at a glance and the
+  tags keep their distance (the body has room for the detail); tags are the lenses that raised it (`security`, `correctness`, `tests`,
   `dry`, `style`, `generalist`), plus `breaking` and `grows` for those costs of deferring;
 - directly below the headline, a property drawer (Org reads it nowhere else): `CUSTOM_ID`
   (`f1`, `f2`, ... in file order; links from other files use it, and it never changes once
@@ -344,8 +345,10 @@ A question you have about a finding is a `TO-MBORK` thread nested under it. `* D
 lists the dropped findings, one line each with the lens and the reason; `* Counts` is the
 per-lens table, the one table in the file.
 
-**Lint** after writing, and fix every error in what you wrote:
+**Format, then lint** after writing, and fix every error in what you wrote:
 
+    emacs --batch -l <skill-dir>/mbork-threads.el \
+          -f mbork-discussion-format-batch mbork.local/blind-reviews/<name>.org
     emacs --batch -l <skill-dir>/mbork-threads.el \
           -f mbork-blind-review-lint-batch mbork.local/blind-reviews/<name>.org
 

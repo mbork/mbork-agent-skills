@@ -225,7 +225,14 @@ here.
 
   Exit 1 means errors; fix every one in your own entries and links. An error in
   one of mbork's entries is a state slip to report, never something to fix:
-  entries are append-only.
+  entries are append-only. **No lint ever changes the file**, so a lint run
+  after mbork's edits shows him his slips to fix himself. The one automatic
+  fix is a separate command, which only aligns headline tags (its docstring
+  lists exactly what it changes); run it after you write a file with tagged
+  headlines, before the lint -- never on a file you have not written to:
+
+      emacs --batch -l <skill-dir>/mbork-threads.el \
+            -f mbork-discussion-format-batch '<file>'
 - **Thread state is checked mechanically**, never paraphrased from memory of
   the session:
 

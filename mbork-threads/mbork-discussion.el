@@ -43,6 +43,9 @@ Discussion files live there: reviews, notes.  It is never committed.")
 
 (defconst mbork-discussion-thread-keywords '("TO-CLAUDE" "TO-MBORK" "CLOSED"))
 
+(defconst mbork-discussion-tags-column -77
+  "Where discussion files align headline tags: ending in column 77.")
+
 (defconst mbork-discussion-entry-re "^- \\([[:alpha:]]+\\) ?\\[[0-9]"
   "The start of an entry line: dash in column 0, author, a bracket, a digit.
 Loose on purpose -- any case, an optional space -- so that a malformed entry
@@ -815,9 +818,32 @@ general-discussion section is found under its old names too."
               (mbork-discussion--section title))
       (mbork-discussion--report (point-min) 'error "no `* %s' section" title))))
 
+(defun mbork-discussion--tags-aligned-p ()
+  "Non-nil when the tags of the headline at point sit where alignment puts them.
+That is, ending in column (- `mbork-discussion-tags-column'), or one space
+after the title when it is too long for that.  Spaces only, no tabs."
+  (save-excursion
+    (beginning-of-line)
+    (or (not (looking-at "^\\(.*?\\S-\\)\\([ \t]+\\)\\(:[[:alnum:]_@#%:]+:\\)[ \t]*$"))
+        (let* ((title-end (length (match-string 1)))
+               (gap (match-string 2))
+               (tags (length (match-string 3)))
+               (column (- mbork-discussion-tags-column)))
+          (and (not (string-search "\t" gap))
+               (= (length gap) (max 1 (- column title-end tags))))))))
+
+(defun mbork-discussion--lint-tags ()
+  "Warn about every headline whose tags are not aligned."
+  (dolist (headline (mbork-discussion--map-headlines
+                     (lambda () (not (mbork-discussion--tags-aligned-p)))))
+    (mbork-discussion--report headline 'warning
+                              "tags not aligned at column %d; run mbork-discussion-format-batch"
+                              (- mbork-discussion-tags-column))))
+
 (defun mbork-discussion--lint ()
   "The checks every discussion file shares."
   (mbork-discussion--lint-sections)
+  (mbork-discussion--lint-tags)
   (mbork-discussion--lint-links)
   (mbork-discussion--lint-entries)
   (mbork-discussion--lint-setup))
@@ -834,13 +860,40 @@ shared ones."
 ;;;###autoload
 (defun mbork-discussion-lint-batch ()
   "Lint the file named on the command line; one finding per line on stdout.
-Exit 1 when there is any error, 0 otherwise (warnings included)."
+Exit 1 when there is any error, 0 otherwise (warnings included).  No lint
+ever changes the file: fixing is `mbork-discussion-format-batch' or by hand."
   (mbork-discussion--batch 'mbork-discussion-lint-batch
                            (lambda (file)
                              (mbork-discussion--collect file
                                                         #'mbork-discussion--lint))
                            (lambda (f) (eq (nth 1 f) 'error))
                            "Lint: clean"))
+
+;;;; Format
+
+;;;###autoload
+(defun mbork-discussion-format-batch ()
+  "Format the discussion file named on the command line, in place.
+It changes exactly one thing: it aligns the tags of every headline so
+that they end in column (- `mbork-discussion-tags-column'), or sit one
+space after a title too long for that -- whitespace inside headlines,
+nothing else, never an entry or any other text.  Prints how many
+headlines changed.  A file with unsaved changes in some Emacs is left
+alone: say so and exit 2."
+  (let ((file (or (pop command-line-args-left)
+                  (error "Usage: -f mbork-discussion-format-batch FILE"))))
+    (when (mbork-discussion--locked-p file)
+      (princ (format "%s: %s\n" file mbork-discussion-locked-message))
+      (kill-emacs 2))
+    (with-current-buffer (find-file-noselect file)
+      (let* ((org-tags-column mbork-discussion-tags-column)
+             (before (length (mbork-discussion--map-headlines
+                              (lambda () (not (mbork-discussion--tags-aligned-p)))))))
+        (org-with-wide-buffer (org-align-tags t))
+        (when (buffer-modified-p)
+          (save-buffer))
+        (princ (format "Formatted: %d headline(s) re-aligned\n" before))))
+    (kill-emacs 0)))
 
 ;;;; State
 
@@ -1095,6 +1148,7 @@ between them, in registration order."
   (when (mbork-discussion-buffer-p)
     (auto-fill-mode 1)
     (setq-local fill-column 79)
+    (setq-local org-tags-column mbork-discussion-tags-column)
     ;; Sparse trees and link jumps show a match's siblings and the bodies of
     ;; its ancestors (an item's link and Scope), not just a bare path.
     (setq-local org-fold-show-context-detail

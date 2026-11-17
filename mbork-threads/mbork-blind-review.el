@@ -233,6 +233,7 @@ Those in FIX, and those in LATER not yet filed in the backlog."
 
 (defun mbork-blind-review--lint ()
   (mbork-discussion--lint-sections "Findings" "Counts")
+  (mbork-discussion--lint-tags)
   (mbork-discussion--lint-links)
   (mbork-blind-review--lint-findings)
   (mbork-discussion--lint-entries)
