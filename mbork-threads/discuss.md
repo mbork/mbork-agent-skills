@@ -3,7 +3,8 @@
 A discussion file is a discussion about any topic that is worth a written
 record: a plan before implementing it, a design note, a draft under review, a
 set of open questions about some code. The content and the questions about it
-live in one file; the threads follow `threads.md`.
+live in one file; the threads follow this skill's thread rules
+(`threads.md`).
 
 ## Starting one
 

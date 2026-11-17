@@ -256,7 +256,7 @@ agents and rounds into ONE set of findings:
 
 ## 6. Write the review file
 
-Threads and entries follow `threads.md`; read it first. `mbork-blind-review.el` holds the
+Threads and entries follow this skill's thread rules; read `threads.md` first. `mbork-blind-review.el` holds the
 lint and state check below, and mbork's commands for reading a review, on `C-c r`.
 
 **Files**, in `mbork.local/blind-reviews/` (create the dir if needed), all sharing one

@@ -2,7 +2,8 @@
 
 What happens to a blind review's findings after the run (`blind-review.md`):
 fixing them, settling the file, checking fixes, and statistics over many reviews.
-The review file follows `threads.md` like any discussion file.
+The review file follows this skill's thread rules (`threads.md`) like any
+discussion file.
 
 ## Deciding and fixing
 

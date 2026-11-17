@@ -7,8 +7,8 @@ and write no `human-review.org`.
 
 mbork reviews claude's work before committing it, staging reviewed hunks in
 Magit, and talks to claude through threads in `mbork.local/human-review.org`.
-The threads follow `threads.md`; this file adds what is specific to reviewing a
-commit. Archiving a finished review is in `human-review-archive.md`.
+The threads follow this skill's thread rules (`threads.md`); this file adds
+what is specific to reviewing a commit. Archiving a finished review is in `human-review-archive.md`.
 
 "Human" because the reviewer is mbork: `/code-review` and `/blind-review` are
 the ones claude and its agents run, and an unqualified "review" in a repo that
