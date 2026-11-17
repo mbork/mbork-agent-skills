@@ -30,10 +30,13 @@ task note; keep the note.
 **Private paths.** The union of:
 0. `mbork.local`, always: the review files live there (§6), and a reviewer that read an
    earlier review would not be blind;
-1. the environment variable `BLIND_REVIEW_PRIVATE_PATHS`, colon-separated (check with
-   `printenv BLIND_REVIEW_PRIVATE_PATHS`);
-2. a line `blind-review private paths: <path>, <path>, ...` in the project's agent
-   instructions files (see Harness);
+1. the environment variable `BLIND_REVIEW_PRIVATE_PATHS`: a colon-separated list of
+   private paths that holds for every repository on this machine -- names mbork keeps
+   private everywhere, such as a notes directory (check with
+   `printenv BLIND_REVIEW_PRIVATE_PATHS`; the harness file says where it is set);
+2. a line `blind-review private paths: <path>, <path>, ...` in the **project
+   instructions** -- whatever files the harness loads as the project's instructions at
+   the start of a session -- for paths private to this project;
 3. any paths the task note declares private.
 
 An entry without a slash (e.g. `mbork.local`) matches a file or dir of that
@@ -378,8 +381,7 @@ Each harness file must define:
 - **Spawning:** how to start fresh agents (no inherited conversation) in parallel, each on
   a given model.
 - **Waiting:** how to tell that every spawned agent has reported.
-- **Agent instructions files:** where a project's agent instructions live.
 - **Settings:** where the user sets the environment variables this skill reads.
 
-To port the skill to another runner, add a file that defines all five; do not edit the
+To port the skill to another runner, add a file that defines all four; do not edit the
 rest of this file.
