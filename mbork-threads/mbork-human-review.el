@@ -22,6 +22,15 @@
                                buffer-file-name))))
 (require 'mbork-discussion)
 
+(defgroup mbork-human-review nil
+  "The human-review workflow of the mbork-threads skill."
+  :group 'org)
+
+(defcustom mbork-human-review-max-subject-length 69
+  "Longest commit subject `mbork-human-review-copy-commit-message' copies quietly.
+A longer one is still copied, with a ding and a warning.  nil: no check."
+  :type '(choice (integer :tag "Characters") (const :tag "No check" nil)))
+
 (defvar mbork-human-review--current-item nil
   "Marker of the item or step last opened by `mbork-human-review-next'.")
 
@@ -749,7 +758,7 @@ anything is left unresolved."
 ;;;###autoload
 (defun mbork-human-review-copy-commit-message ()
   "Copy a commit message from `* Commit message', chosen by subject line.
-Warn when the subject is longer than 69 characters."
+Warn when the subject is longer than `mbork-human-review-max-subject-length'."
   (interactive)
   (let* ((messages (with-current-buffer (mbork-human-review--buffer)
                      (org-with-wide-buffer
@@ -765,10 +774,12 @@ Warn when the subject is longer than 69 characters."
                     messages))))
          (subject (car (split-string text "\n"))))
     (kill-new text)
-    (if (> (length subject) 69)
+    (if (and mbork-human-review-max-subject-length
+             (> (length subject) mbork-human-review-max-subject-length))
         (progn (ding)
-               (message "Copied, but the subject is %d characters (max 69): %s"
-                        (length subject) subject))
+               (message "Copied, but the subject is %d characters (max %d): %s"
+                        (length subject) mbork-human-review-max-subject-length
+                        subject))
       (message "Copied: %s" subject))))
 
 ;;;; Registration
