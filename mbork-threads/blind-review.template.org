@@ -4,14 +4,17 @@
 # brackets, delete these comment lines.  The reviewed diff sits next to it as
 # <name>.diff, the raw reviewer reports as <name>.raw.txt.
 
-Target: <working tree | ~<hash>~ <subject> | ~<A>..<B>~ (N commits)>, base ~<commit>~.
+- Target :: <working tree | ~<hash>~ <subject> | ~<A>..<B>~ (N commits)>, base ~<commit>~
+- Lenses :: <lens tag> (<tier>), ...  -- e.g. correctness (expensive), dry (average)
+- Cap :: <tier> (lowered: <lenses> | none)
+- Rounds :: <N>
+- Thorough :: <yes | no>
+- Stripped :: <private paths | nothing>
+- Why these lenses :: <the change's class, and what was dropped>
+- Files :: [[file:<name>.diff]] (the reviewed diff), [[file:<name>.raw.txt]] (raw reports)
 <For a commit or range, if so: Working tree differs from the target; trust the As reviewed links.>
-Reviewed diff: [[file:<name>.diff]].  Raw reports: [[file:<name>.raw.txt]].
-Lenses: <lens tag> (<tier>), ...  -- e.g. correctness (expensive), dry (average).
-Why these lenses: <the change's class, and what was dropped>.
-Cap: <tier> (lowered: <lenses> | none).  Rounds: <N>.  Thorough: <yes | no>.
-Stripped: <private paths | nothing>.
-<Each later run adds a line: Run <k> (<date>): <target> vs <base>; [[file:<name>-run-<k>.diff]]; [[file:<name>-run-<k>.raw.txt]]; lenses ...; cap ...>
+<Each later run adds an entry:
+- Run <k> :: <date>; <target> vs <base>; lenses ...; cap ...; [[file:<name>-run-<k>.diff]], [[file:<name>-run-<k>.raw.txt]]>
 
 * How this file works
 A legend for reading this file; the rules live in the =mbork-threads= skill.

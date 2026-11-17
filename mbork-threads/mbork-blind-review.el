@@ -336,10 +336,11 @@ say a finding was deferred rather than raise it as new."
   "The lens tags, as findings carry them.")
 
 (defun mbork-blind-review--tiers ()
-  "The lens -> tier alist from the `Lenses:' header line of the buffer."
+  "The lens -> tier alist from the buffer's header.
+Its `- Lenses ::' entry, or an older file's `Lenses:' line."
   (save-excursion
     (goto-char (point-min))
-    (when (re-search-forward "^Lenses: *\\(.*\\)$" nil t)
+    (when (re-search-forward "^\\(?:- Lenses ::\\|Lenses:\\) *\\(.*\\)$" nil t)
       (let ((line (match-string-no-properties 1)) (start 0) acc)
         (while (string-match "\\([A-Za-z]+\\) *(\\([a-z-]+\\))" line start)
           (push (cons (downcase (match-string 1 line)) (match-string 2 line)) acc)

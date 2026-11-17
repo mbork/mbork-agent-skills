@@ -311,10 +311,11 @@ not to be confused with `--rounds`, the repeats within one run -- then:
   or rejected comes back only as §5 says for rejected findings, linked to the old one;
 - adds its rows to `* Counts`, with the run in a column of its own.
 
-**The header** says what was reviewed and how: the target and its base (below), the links
-to `<name>.diff` and `<name>.raw.txt`, the lenses with their tiers and why they were
-chosen, the cap and the lenses it lowered, the number of rounds, whether thorough mode ran,
-and what was stripped. Its `Lenses:` line names lenses by tag (`dry`) with the tier in
+**The header** is a definition list at the very top, so that the run's options are the
+first thing mbork reads: the target and its base (below), the lenses with their tiers, the
+cap and the lenses it lowered, the number of rounds, whether thorough mode ran, what was
+stripped, why these lenses were chosen, and the links to `<name>.diff` and
+`<name>.raw.txt`. Its `Lenses` entry names lenses by tag (`dry`) with the tier in
 parentheses: the statistics read it.
 
 **Base**, in the header: what the diff applies to — `HEAD`, a commit's first parent, or `A`
