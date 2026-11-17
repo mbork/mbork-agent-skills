@@ -6,7 +6,8 @@ review) decide what the file is for, where it lives and what other sections it
 has; this file is the rules for the threads themselves, which are the same
 everywhere.
 
-Discussion files live in **`mbork.local/`** at the repository root: mbork's
+Discussion files live in **`mbork.local/`** at the repository root, always
+(never in a subdirectory, never outside the repository): mbork's
 private directory, never committed, holding reviews, notes, the backlog and
 anything else that is his and this machine's. The Elisp reads the name from
 the constant `mbork-discussion-private-dir`; the text spells it out literally,
@@ -47,21 +48,23 @@ can verify by reading the code.
 read as one person's paragraph, and two blank lines read as a break in the
 conversation. One, never two, never none.
 
-This one cannot be ensured by care, so the lint checks it. Appending an
-entry is inserting before the *next heading*, and whether the text already ends
-in a blank line depends on what the previous turn happened to leave behind — so
-the same insertion code yields one blank line in some threads and two in
-others, in the same batch. The lint also catches indented entries and a blank
-line before a thread's first entry.
-
 An entry that is the first of its thread sits directly under the headline (or
 its link line) with no blank line at all; that is correct and not an exception
 to the above.
 
 **Never indent an entry.** The dash goes in column 0 regardless of the heading's
 level, with continuation lines at two spaces — no indentation that lines the
-text up under a `**` or `***` headline, and none inside a nested thread either.
-This is absolute: every part of the dialog starts at column 0.
+text up under a `**` or `***` headline, and none inside a nested thread either
+(a *nested thread* is one whose headline sits under a headline that is not a
+thread -- a reading-order item, a finding -- one level deeper). This is
+absolute: every part of the dialog starts at column 0.
+
+The blank lines cannot be ensured by care, so the lint checks them. Appending
+an entry is inserting before the *next heading*, and whether the text already
+ends in a blank line depends on what the previous turn happened to leave behind
+— so the same insertion code yields one blank line in some threads and two in
+others, in the same batch. The lint also catches indented entries and a blank
+line before a thread's first entry.
 
 **Entries are Org, never Markdown.** Code and identifiers are `=verbatim=` or
 `~code~`, never backticks; emphasis is `*bold*` / `/italic/`, never `**` or
@@ -88,25 +91,29 @@ lint checks too; a link to a headline's text (`::*...`) is not checked.
 
 The thread keywords are declared in the file's `* Org setup` section at the
 **bottom** (Org reads in-buffer settings wherever they sit, and the top of the
-file is for its content, not for boilerplate), next to whatever sequence the
-workflow adds:
+file is for its content, not for boilerplate):
 
 ```org
 * Org setup
 #+STARTUP: content
-#+TODO: TODO(t) | DONE(d)
 #+TODO: TO-CLAUDE(c) TO-MBORK(m) | CLOSED(x)
 ```
 
-Every sequence must have its own line, or the other sequence's keywords stop
-being keywords. `#+STARTUP: content` opens the file, and lands every revert, on
+Only the thread sequence is shared. Each workflow declares its own item
+sequence on a line above it (the human review `TODO | DONE` for its reading
+order, the blind review one for its findings); a plain discussion adds one only
+when its content is a checklist. Every sequence must have its own line, or the
+other sequence's keywords stop being keywords. `#+STARTUP: content` opens the file, and lands every revert, on
 headlines only — which matters because the user reverts the file often while
 you write to it.
 
 The keyword names **whose turn it is**, not who spoke:
 
 - `TO-CLAUDE` = waiting on you (unanswered), `TO-MBORK` = waiting on the user
-  (answered, unread), `CLOSED` = settled. **Only the user sets `CLOSED`**.
+  (answered, unread), `CLOSED` = settled. **Only the user sets `CLOSED`**, and
+  setting it means he agrees with the last entry, or considers the matter
+  settled otherwise; nothing more. It says nothing about any item, finding or
+  task the thread is under, which keeps its own keyword.
 - An agreement that leaves work for you is `TO-CLAUDE`, not `CLOSED`: do the
   work, append what you changed and **which files you touched**, flip to
   `TO-MBORK`, and let the user close it. A `CLOSED` thread must never hide an
