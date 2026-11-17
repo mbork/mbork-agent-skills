@@ -200,6 +200,11 @@ conversation's context. Shared instruction plus the lens:
 > Report only real issues you are fairly confident about —
 > no praise, no summary. For each: `SEVERITY` (critical/major/minor),
 > `file:line`, one-line problem, one-line fix. If nothing, say "no findings".
+> Severity: **critical** — loses or corrupts data, opens a security hole, or breaks the
+> main use (a crash or a wrong result on the common path); **major** — wrong behavior in
+> a plausible case, or a defect likely to cause bugs (a misleading interface, a missing
+> check); **minor** — the rest: style, naming, readability, rare cases with harmless
+> effects.
 
 Omit the private-paths sentences when there are no private paths.
 
@@ -217,6 +222,8 @@ and tests rarely gain from repetition.
 Merge only after every spawned reviewer, in every round, has reported. Then merge all
 agents and rounds into ONE set of findings:
 - Dedupe overlapping findings; a finding raised by >1 lens/round is higher-confidence.
+- **Severity** is the reviewers', checked against the definitions in §4 when they
+  disagree or one looks off; you decide, and the review file shows only your call.
 - Each finding: `file:line`, problem, fix, severity, effort, breaking-if-deferred, and a
   recommendation.
 - **Effort** is your estimate of fixing it: a coarse time bucket (`<5 min`, `~15 min`,
