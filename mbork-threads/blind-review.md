@@ -238,6 +238,9 @@ agents and rounds into ONE set of findings:
   format, a persisted schema, an external API, a published package export, or a config key
   someone already sets. Getting a name or a default wrong is cheap today and expensive the
   moment it has callers — that gap is the whole point of the field.
+- **Several fixes**: when more than one fix is reasonable and choosing is a judgement call,
+  list them all, `Fix A`, `Fix B`, ..., the recommended one first, and name it in the
+  recommendation (`FIX (A)`). Never several fixes for show: one obvious fix is just `Fix`.
 - **Recommendation**: the keyword you would have mbork set -- `FIX` (fix it now), `LATER`
   (valid, but not now) or `WONTFIX` (not worth fixing) -- with a half-line of why. Weigh
   severity against effort: call out any critical/major finding that is a `<5 min` fix, and
@@ -325,7 +328,8 @@ fails, the header says the working tree differs and the `As reviewed:` links are
   link into `<name>.diff`. Both follow the link rules of `threads.md`: search strings that occur
   exactly once (in the diff, a hunk header or an added line usually is). A commit-message
   finding has no links;
-- an Org definition list: `- Problem ::` and `- Fix ::`, a sentence or two each, then
+- an Org definition list: `- Problem ::` and `- Fix ::` (or `- Fix A ::`, `- Fix B ::`,
+  ...), a sentence or two each, then
   `- *Recommendation* ::` -- the term in bold, so it stands out -- with its keyword and
   reason. Lines added later (`Fixed`, `Verified`, `Backlog`, ...) go below the list.
 

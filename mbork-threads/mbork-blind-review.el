@@ -100,18 +100,47 @@ A finding's link opens in another window."
 
 ;;;; Deciding
 
+(defun mbork-blind-review--fix-options (finding)
+  "The letters of FINDING's alternative fixes (- Fix A :: ...), in order."
+  (org-with-point-at finding
+    (let ((body (mbork-discussion--body)) (start 0) acc)
+      (while (string-match "^[ \t]*- Fix \\([A-Z]\\) ::" body start)
+        (push (match-string 1 body) acc)
+        (setq start (match-end 0)))
+      (nreverse acc))))
+
+(defun mbork-blind-review--recommended-option (finding)
+  "The option FINDING's recommendation names, as in FIX (B), or nil."
+  (org-with-point-at finding
+    (let ((body (mbork-discussion--body)))
+      (and (string-match "Recommendation\\*? ::[ \t]*FIX (\\([A-Z]\\))" body)
+           (match-string 1 body)))))
+
 ;;;###autoload
 (defun mbork-blind-review-fix ()
-  "Mark the finding at point FIX: claude is to fix it on the next /ping-pong."
+  "Mark the finding at point FIX: claude is to fix it on the next /ping-pong.
+When the finding offers several fixes (- Fix A :: ..., - Fix B :: ...),
+prompt for one, defaulting to the recommended one, and record it in the
+CHOICE property."
   (interactive)
   (unless (mbork-blind-review-buffer-p)
     (user-error "Not in a blind-review file"))
-  (let ((finding (or (mbork-blind-review--finding-at-point)
-                     (user-error "Not inside a finding"))))
+  (let* ((finding (or (mbork-blind-review--finding-at-point)
+                      (user-error "Not inside a finding")))
+         (options (mbork-blind-review--fix-options finding)))
     (when (equal (org-with-point-at finding (org-get-todo-state)) "ACCEPTED")
       (user-error "Already ACCEPTED; set another keyword with C-c C-t first"))
+    (when options
+      (let* ((default (or (org-entry-get finding "CHOICE")
+                          (mbork-blind-review--recommended-option finding)
+                          (car options)))
+             (choice (completing-read (format "Which fix (default %s): " default)
+                                      options nil t nil nil default)))
+        (org-entry-put finding "CHOICE" choice)))
     (mbork-discussion--set-keyword finding "FIX")
-    (message "FIX: %s" (mbork-discussion--headline-text finding))))
+    (message "FIX%s: %s"
+             (if options (format " (%s)" (org-entry-get finding "CHOICE")) "")
+             (mbork-discussion--headline-text finding))))
 
 ;;;###autoload
 (defun mbork-blind-review-accept ()
@@ -190,7 +219,17 @@ Those in FIX, and those in LATER not yet filed in the backlog."
                               (buffer-substring-no-properties
                                (line-beginning-position) (line-end-position)))
         (mbork-discussion--report finding 'error
-                                  "finding without a priority cookie [#A]-[#C]")))))
+                                  "finding without a priority cookie [#A]-[#C]")))
+    (let ((options (mbork-blind-review--fix-options finding))
+          (choice (org-entry-get finding "CHOICE")))
+      (cond ((and choice (not (member choice options)))
+             (mbork-discussion--report finding 'error
+                                       "CHOICE %s names no - Fix %s :: option"
+                                       choice choice))
+            ((and options (not choice)
+                  (equal (org-with-point-at finding (org-get-todo-state)) "FIX"))
+             (mbork-discussion--report finding 'error
+                                       "FIX with several fixes but no CHOICE (C-c r f)"))))))
 
 (defun mbork-blind-review--lint ()
   (mbork-discussion--lint-sections "Findings" "Counts")
@@ -364,7 +403,8 @@ Blind review (in mbork.local/blind-reviews/*.org)
      (TODO) finding, whose link opens in the other window
   p  previous: the same, backwards
   f  mark the finding at point FIX: claude fixes it on the next
-     /ping-pong and sets FIXED.  Also on a FIXED one whose fix is not
+     /ping-pong and sets FIXED.  With several fixes on offer, prompts
+     for one (default: the recommended one) and sets CHOICE.  Also on a FIXED one whose fix is not
      good enough (say why in a thread)
   k  accept the fix of the FIXED finding at point: ACCEPTED
   R  set the REASON property of the finding at point: why it is WONTFIX,
