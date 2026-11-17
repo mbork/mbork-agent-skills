@@ -18,7 +18,7 @@ A legend for reading this file; the rules live in the =mbork-threads= skill.
 Findings, in recommended order: =TODO= until mbork decides =FIX= (claude is to
 fix it), =WONTFIX=, =INVALID= or =LATER= (valid, not now: claude files it in
 the project's backlog), with any reason in a =REASON= property.  =FIXED=:
-claude fixed it, naming the files below it.  Priority: =[#A]= critical,
+claude fixed it, naming the files below it; =ACCEPTED=: mbork agrees.  Priority: =[#A]= critical,
 =[#B]= major, =[#C]= minor.  Tags: the lenses that raised it, and =breaking=
 when deferring the fix breaks someone later.
 Threads: the keyword names *whose turn it is*, not who spoke --
@@ -56,5 +56,5 @@ settled (mbork agreed, or considered it settled; only he sets it).  Entries:
 
 * Org setup
 #+STARTUP: content
-#+TODO: TODO(t) FIX(f) | FIXED(d) WONTFIX(w) INVALID(i) LATER(l)
+#+TODO: TODO(t) FIX(f) FIXED(d) | ACCEPTED(a) WONTFIX(w) INVALID(i) LATER(l)
 #+TODO: TO-CLAUDE(c) TO-MBORK(m) | CLOSED(x)

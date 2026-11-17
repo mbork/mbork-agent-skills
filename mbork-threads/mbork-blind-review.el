@@ -5,7 +5,7 @@
 ;; The lint and the state check for the Org files /blind-review writes to
 ;; mbork.local/blind-reviews/.  A finding is a level-2 headline under
 ;; `* Findings', in TODO until mbork decides it: FIX (claude is to fix it,
-;; then sets FIXED), WONTFIX, INVALID or LATER (claude is to file it in the
+;; then sets FIXED, and mbork ACCEPTED once satisfied), WONTFIX, INVALID or LATER (claude is to file it in the
 ;; project's backlog, then adds a `Backlog' line).  Threads, entries, the
 ;; hand-off and the menu on C-c r come from `mbork-discussion'; this file
 ;; registers its checks, its commands and its menu column there.  Part of
@@ -23,11 +23,12 @@
 (require 'mbork-discussion)
 
 (defconst mbork-blind-review-finding-keywords
-  '("TODO" "FIX" "FIXED" "WONTFIX" "INVALID" "LATER")
+  '("TODO" "FIX" "FIXED" "ACCEPTED" "WONTFIX" "INVALID" "LATER")
   "The finding sequence.
-Not done: TODO (undecided) and FIX (mbork wants it fixed, so it waits on
-claude).  Done: FIXED (claude's), WONTFIX, INVALID and LATER (mbork's;
-LATER is valid but deferred, so it is not a rejection).")
+Not done: TODO (undecided), FIX (mbork wants it fixed, so it waits on
+claude) and FIXED (claude's: fixed, waiting on mbork to accept the fix).
+Done: ACCEPTED, WONTFIX, INVALID and LATER (mbork's; LATER is valid but
+deferred, so it is not a rejection).")
 
 ;;;; Findings
 
@@ -107,10 +108,24 @@ A finding's link opens in another window."
     (user-error "Not in a blind-review file"))
   (let ((finding (or (mbork-blind-review--finding-at-point)
                      (user-error "Not inside a finding"))))
-    (when (equal (org-with-point-at finding (org-get-todo-state)) "FIXED")
-      (user-error "Already FIXED; set another keyword with C-c C-t first"))
+    (when (equal (org-with-point-at finding (org-get-todo-state)) "ACCEPTED")
+      (user-error "Already ACCEPTED; set another keyword with C-c C-t first"))
     (mbork-discussion--set-keyword finding "FIX")
     (message "FIX: %s" (mbork-discussion--headline-text finding))))
+
+;;;###autoload
+(defun mbork-blind-review-accept ()
+  "Mark the FIXED finding at point ACCEPTED: the fix is fine.
+Not satisfied?  Set it back to FIX instead, with a thread saying why."
+  (interactive)
+  (unless (mbork-blind-review-buffer-p)
+    (user-error "Not in a blind-review file"))
+  (let ((finding (or (mbork-blind-review--finding-at-point)
+                     (user-error "Not inside a finding"))))
+    (unless (equal (org-with-point-at finding (org-get-todo-state)) "FIXED")
+      (user-error "Not FIXED: only a fix can be accepted"))
+    (mbork-discussion--set-keyword finding "ACCEPTED")
+    (message "ACCEPTED: %s" (mbork-discussion--headline-text finding))))
 
 ;;;###autoload
 (defun mbork-blind-review-reason ()
@@ -198,10 +213,13 @@ One finding per line on stdout; exit 1 when there is any error."
 ;;;; State
 
 (defun mbork-blind-review--state ()
-  "Unsettled threads, undecided findings and findings still to fix."
+  "Unsettled threads, and findings undecided, still to fix or to accept."
   (mbork-discussion--state)
   (dolist (finding (mbork-blind-review--findings "TODO"))
     (mbork-discussion--report finding 'info "undecided: %s"
+                              (mbork-discussion--headline-text finding)))
+  (dolist (finding (mbork-blind-review--findings "FIXED"))
+    (mbork-discussion--report finding 'info "fixed, to accept: %s"
                               (mbork-discussion--headline-text finding)))
   (pcase-dolist (`(,finding . ,label) (mbork-blind-review--claude-waiting))
     (mbork-discussion--report finding 'info "%s" label)))
@@ -292,8 +310,8 @@ say a finding was deferred rather than raise it as new."
 (defun mbork-blind-review-stats-batch ()
   "Count findings per lens and tier, by outcome, over the reviews in DIR.
 DIR is named on the command line.  Prints an Org table: lens, tier,
-fixed, wontfix, invalid, later, undecided (TODO or FIX), and the share of
-decided findings that were INVALID."
+fixed (ACCEPTED), wontfix, invalid, later, undecided (TODO, FIX or FIXED
+not yet accepted), and the share of decided findings that were INVALID."
   (let ((dir (mbork-blind-review--dir-arg 'mbork-blind-review-stats-batch))
         (counts (make-hash-table :test #'equal)))
     (dolist (file (mbork-blind-review--files dir))
@@ -306,7 +324,7 @@ decided findings that were INVALID."
                   (let* ((key (cons lens (or (cdr (assoc lens tiers)) "?")))
                          (row (or (gethash key counts) (list 0 0 0 0 0))))
                     (cl-incf (nth (pcase keyword
-                                    ("FIXED" 0) ("WONTFIX" 1) ("INVALID" 2) ("LATER" 3)
+                                    ("ACCEPTED" 0) ("WONTFIX" 1) ("INVALID" 2) ("LATER" 3)
                                     (_ 4))
                                   row))
                     (puthash key row counts)))))))))
@@ -338,6 +356,7 @@ decided findings that were INVALID."
           ("n" "next" mbork-blind-review-next)
           ("p" "previous" mbork-blind-review-prev)
           ("f" "fix this finding" mbork-blind-review-fix)
+          ("k" "accept the fix" mbork-blind-review-accept)
           ("R" "reason" mbork-blind-review-reason)])
  :help "\
 Blind review (in mbork.local/blind-reviews/*.org)
@@ -345,11 +364,14 @@ Blind review (in mbork.local/blind-reviews/*.org)
      (TODO) finding, whose link opens in the other window
   p  previous: the same, backwards
   f  mark the finding at point FIX: claude fixes it on the next
-     /ping-pong and sets FIXED
+     /ping-pong and sets FIXED.  Also on a FIXED one whose fix is not
+     good enough (say why in a thread)
+  k  accept the fix of the FIXED finding at point: ACCEPTED
   R  set the REASON property of the finding at point: why it is WONTFIX,
      INVALID or LATER.  Empty input removes it
   Other decisions with C-c C-t: WONTFIX, INVALID, or LATER (valid, not
-  now).  FIXED is claude's.
+  now).  FIXED is claude's; the review is settled once every fix is
+  ACCEPTED.
 ")
 
 (provide 'mbork-blind-review)

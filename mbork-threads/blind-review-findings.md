@@ -8,7 +8,7 @@ discussion file.
 ## Deciding and fixing
 
 mbork decides each finding by its keyword, and only he sets these: `FIX` (fix it),
-`WONTFIX`, `INVALID`, or `LATER` (valid, not now). The reason for a decision, if he
+`WONTFIX`, `INVALID`, `LATER` (valid, not now), and `ACCEPTED` (your fix is fine). The reason for a decision, if he
 gives one, is the finding's `REASON` property -- not a thread, where an entry plus a
 closed thread would be a state slip.
 
@@ -16,7 +16,9 @@ closed thread would be a state slip.
 recommendation -- and one commit's worth at a time (`threads.md`). A `FIX` finding waits on you like a `TO-CLAUDE` thread, so
 `/ping-pong` covers it (`threads.md`). When you have fixed it, set it to `FIXED` and
 add a line at the end of its body, `Fixed <stamp>: <files touched>`, with the stamp
-taken as `threads.md` says. If the fix moved the code its working-tree link points
+taken as `threads.md` says. `FIXED` is not done: it waits on mbork, who sets
+`ACCEPTED` when the fix is fine, or `FIX` again, with a thread saying why, when it is
+not. If the fix moved the code its working-tree link points
 at, repoint the link; the `As reviewed:` link stays as it is.
 
 **A `LATER` finding waits on you too**, until it is in the project's backlog:
@@ -38,8 +40,8 @@ A review is settled when
     emacs --batch -l <skill-dir>/mbork-threads.el \
           -f mbork-blind-review-state-batch mbork.local/blind-reviews/<name>.org
 
-exits 0 -- no finding in `TODO` or `FIX`, no `LATER` one without its `Backlog`
-line, no thread waiting. Only then check the three
+exits 0 -- no finding in `TODO`, `FIX` or `FIXED` (every fix accepted), no `LATER`
+one without its `Backlog` line, no thread waiting. Only then check the three
 files in, each with `<skill-dir>/rcs-ci '<file>' '<message>'`: from then on they are a
 record.
 
@@ -68,8 +70,8 @@ When mbork asks how useful the lenses are, run
     emacs --batch -l <skill-dir>/mbork-threads.el \
           -f mbork-blind-review-stats-batch mbork.local/blind-reviews
 
-and show the table it prints: per lens and tier, how many findings ended `FIXED`,
-`WONTFIX`, `INVALID` or `LATER`, or are undecided (`TODO` or `FIX`), and the share of
+and show the table it prints: per lens and tier, how many findings ended `ACCEPTED`,
+`WONTFIX`, `INVALID` or `LATER`, or are open (`TODO`, `FIX` or `FIXED`), and the share of
 decided ones that were `INVALID`. A lens whose findings are mostly `INVALID` at one
 tier is a candidate for a higher base tier in `blind-review.md` §3 -- or for dropping,
 if it stays noisy there too.
