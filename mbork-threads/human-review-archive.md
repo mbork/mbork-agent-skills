@@ -8,9 +8,9 @@ delete one. The rest of the workflow is in `human-review.md`.
 
 ## When
 
-**Offer the archiving; never do it unprompted** (`/archive` is mbork's
-prompt), and never before the commit exists, since the archive's name needs
-its hash.
+**Offer the archiving; never do it unprompted** (`/archive-human-review` is
+mbork's prompt), and never before the commit exists, since the archive's name
+needs its hash.
 
 **NEVER archive with anything outstanding**: a thread in `TO-CLAUDE`, a thread
 whose last entry is mbork's whatever its keyword says, or a reading-order item
