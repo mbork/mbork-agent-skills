@@ -48,9 +48,10 @@ he has partly worked on still blocks.
 
        git log -1 --format=%cd --date=format-local:%Y-%m-%d-%H%M <hash>
 
-   The slug is the commit's subject without a leading `type(scope):` prefix,
-   if any, lowercase, with every run of characters other than letters and
-   digits turned into one dash.
+   The slug is the commit's subject, lowercase, with every run of characters
+   other than letters and digits turned into one dash -- and without a leading
+   tag of the form `word:` or `word(anything):` (`fix:`, `docs(api):`), if
+   the subject starts with one, whatever convention it comes from.
 
    **A second review of the same commit** -- typically a change amended into a
    commit that already has an archive -- would get the same name. First bring

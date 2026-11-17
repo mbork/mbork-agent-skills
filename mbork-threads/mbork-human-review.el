@@ -561,8 +561,9 @@ Its trimmed stdout, or nil when git fails; stderr is discarded."
     (and branches (not (string-empty-p branches)))))
 
 (defun mbork-human-review--slug (subject)
-  "SUBJECT as an archive-name slug: no conventional-commit type, lowercase,
-runs of anything but letters and digits as one dash."
+  "SUBJECT as an archive-name slug: no leading tag like `fix:' or
+`docs(api):', lowercase, runs of anything but letters and digits as one
+dash."
   (let ((bare (replace-regexp-in-string
                "\\`[a-z]+\\(([^)]*)\\)?!?: *" "" subject)))
     (string-trim (replace-regexp-in-string "[^a-z0-9]+" "-" (downcase bare))
