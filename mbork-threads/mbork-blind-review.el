@@ -205,6 +205,25 @@ One per line on stdout, or \"Settled\"; exit 1 when anything is open."
 
 ;;;; Across reviews
 
+(defun mbork-blind-review--dir ()
+  "The blind-review directory of the repository, absolute, or nil."
+  (let ((private (mbork-discussion--private-dir)))
+    (and private
+         (let ((dir (expand-file-name "blind-reviews" private)))
+           (and (file-directory-p dir) dir)))))
+
+(defun mbork-blind-review--newest ()
+  "The newest review file of the repository, or nil."
+  (let ((dir (mbork-blind-review--dir)))
+    (and dir (car (last (mbork-blind-review--files dir))))))
+
+;;;###autoload
+(defun mbork-blind-review-visit-newest ()
+  "Visit the newest blind review of the repository."
+  (interactive)
+  (find-file (or (mbork-blind-review--newest)
+                 (user-error "No blind review in this repository"))))
+
 (defun mbork-blind-review--files (dir)
   "The review files in DIR, oldest first."
   (directory-files dir t "\\`[0-9].*[0-9a-z]\\.org\\'"))
@@ -298,6 +317,8 @@ decided findings that were INVALID."
  :lint #'mbork-blind-review--lint
  :state #'mbork-blind-review--state
  :claude-waiting #'mbork-blind-review--claude-waiting
+ :across '(("b" "newest blind review" mbork-blind-review-visit-newest
+            :if mbork-blind-review--newest))
  :menu '(["Blind review"
           :if mbork-blind-review-buffer-p
           ("n" "next" mbork-blind-review-next)

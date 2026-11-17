@@ -44,6 +44,16 @@
   "The buffer visiting the live review file, visiting it if needed."
   (find-file-noselect (mbork-human-review-file)))
 
+(defun mbork-human-review--file-exists-p ()
+  "Non-nil when a live review file exists above `default-directory'."
+  (ignore-errors (mbork-human-review-file)))
+
+;;;###autoload
+(defun mbork-human-review-visit ()
+  "Visit the live review file."
+  (interactive)
+  (pop-to-buffer (mbork-human-review--buffer)))
+
 (defun mbork-human-review--in-review-buffer-p ()
   (and buffer-file-name
        (equal buffer-file-name (ignore-errors (mbork-human-review-file)))))
@@ -677,6 +687,8 @@ of another workflow while a review file exists above it."
  :file-p #'mbork-human-review--in-review-buffer-p
  :lint #'mbork-human-review--lint
  :state #'mbork-human-review--state
+ :across '(("v" "human review" mbork-human-review-visit
+            :if mbork-human-review--file-exists-p))
  :menu '(["Human review: read"
           :if mbork-human-review--menu-p
           ("n" "next" mbork-human-review-next)

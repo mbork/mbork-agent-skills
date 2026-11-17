@@ -899,6 +899,8 @@ Keys:
             (MARKER . LABEL) -- a blind review's FIX findings, say;
   :menu     a list of transient columns (vectors) for the review menu,
             each with its own :if predicate;
+  :across   a list of transient suffixes for the menu's `Across files'
+            column -- commands that work anywhere in the repository;
   :help     text for `mbork-discussion-help'.
 Rebuilds the review menu."
   (setq mbork-discussion-workflows
@@ -1040,6 +1042,8 @@ Ask
 Across files (anywhere in a repository with a private directory)
   w  an agenda of the TO-MBORK threads in every discussion file of the
      repo.  C-u: the TO-CLAUDE ones
+  v  visit mbork.local/human-review.org, when it exists
+  b  visit the newest blind review, when there is one
 
 Check (in any discussion file, with its workflow's checks)
   l  lint the file's shape and links (errors and warnings)
@@ -1057,7 +1061,7 @@ The shared columns come first and last; each workflow's columns sit
 between them, in registration order."
   (let ((columns
          (append
-          '(["Threads"
+          `(["Threads"
              :if mbork-discussion-buffer-p
              ("r" "reply" mbork-discussion-reply)
              ("x" "close" mbork-discussion-close-thread)
@@ -1067,9 +1071,11 @@ between them, in registration order."
               :if mbork-discussion--ask-here-p)
              ("Q" "ask in this file" mbork-discussion-ask
               :if mbork-discussion-buffer-p)]
-            ["Across files"
-             :if mbork-discussion--private-dir-p
-             ("w" "waiting on me" mbork-discussion-agenda)])
+            ,(vconcat ["Across files"
+                       :if mbork-discussion--private-dir-p
+                       ("w" "waiting on me" mbork-discussion-agenda)]
+                      (seq-mapcat (lambda (w) (plist-get w :across))
+                                  (reverse mbork-discussion-workflows))))
           (seq-mapcat (lambda (w) (plist-get w :menu))
                       (reverse mbork-discussion-workflows))
           '(["Check"
