@@ -7,7 +7,9 @@ description: >
 argument-hint: "[target] [--rounds N] [--thorough] [--max-tier TIER] [note] | --verify [FILE]"
 disable-model-invocation: true
 ---
-<!-- disable-model-invocation: a run spawns paid agents, so only the command starts it. -->
+
+<!-- Rationale: disable-model-invocation, because a run spawns paid agents, so only the
+     command starts it. -->
 
 # /blind-review
 

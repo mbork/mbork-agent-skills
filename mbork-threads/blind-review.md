@@ -41,8 +41,9 @@ task note; keep the note.
 
 An entry without a slash (e.g. `mbork.local`) matches a file or dir of that
 name at any depth; an entry with a slash (e.g. `docs/decisions`) is relative to the repo root.
-<!-- The environment variable sets a per-machine default for every repo; the instructions
-     line adds project-specific paths. -->
+
+<!-- Rationale: two sources, because the environment variable sets a per-machine default
+     for every repo and the instructions line adds project-specific paths. -->
 
 **Scratch dirs.** Create two fresh dirs with `mktemp --directory`: `$D` for the code diff,
 `$M` for commit messages. Two dirs, not one, so a reviewer listing the diff's directory
@@ -62,7 +63,7 @@ excludes per private path `p`:
 | range `A..B`        | `git diff $G A..B $X`                                             | `git log --no-color --format='%h %s%n%n%b' A..B` |
 | range `A...B`       | `git diff $G A...B $X`                                            | `git log --no-color --format='%h %s%n%n%b' A..B` |
 
-<!-- Why the commands look like this:
+<!-- Rationale: why the commands look like this:
      - The code diff must carry no commit or tag message: `--pretty=format:` drops the
        commit header (and keeps root commits working), `^{commit}` peels an annotated tag,
        whose message `git show` would otherwise print.
@@ -148,7 +149,8 @@ tier to a model.
 3. default: `expensive`.
 
 An unknown value is an error: stop and say so rather than guess.
-<!-- The default is expensive, not very-expensive, so that a missing setting fails safe:
+
+<!-- Rationale: the default is expensive, not very-expensive, so that a missing setting fails safe:
      on some plans the top model's usage is severely limited and one review could spend
      the whole allowance. Raise the cap per machine where the plan allows it. -->
 
@@ -173,8 +175,10 @@ Compute each selected lens's tier with these steps, in order:
    - otherwise: no change.
 3. **Comment-heavy** (roughly 15+ added or reworded comment/docstring lines, or any
    docstring rewritten wholesale): bump style.
-   <!-- Judging whether prose still matches the code, and whether it narrates history, is
+
+   <!-- Rationale: judging whether prose still matches the code, and whether it narrates history, is
         reading comprehension, not pattern matching; the cheap tier waves it through. -->
+
 4. **`--thorough`**: bump every lens. Note in the review file's header that thorough mode
    ran.
 5. **Clamp**, in this order:
@@ -184,7 +188,8 @@ Compute each selected lens's tier with these steps, in order:
    - not above the cap. The cap wins over the generalist floor: with `--max-tier cheap`
      the generalist runs on `cheap`. Name every lens the cap lowered in the review file's
      header.
-   <!-- The cap is a budget limit the user set; the floor is a quality preference, so the
+
+   <!-- Rationale: the cap is a budget limit the user set; the floor is a quality preference, so the
         cap wins. -->
 
 If the harness rejects a tier's model, use the next lower tier and say so in the review file's
@@ -331,7 +336,9 @@ parentheses: the statistics read it.
 **Base**, in the header: what the diff applies to — `HEAD`, a commit's first parent, or `A`
 (`A...B`: the merge base). For a commit or range, if `git diff $G --quiet <last commit> $X`
 fails, the header says the working tree differs and the `As reviewed:` links are reliable.
-<!-- The patch makes the review a record: links into it show the code as reviewed. -->
+
+<!-- Rationale: the patch makes the review a record: links into it show the code as
+     reviewed. -->
 
 **Each finding** is a level-2 headline under `* Findings`, in the order of "Merge":
 - keyword `TODO`; priority `[#A]` critical, `[#B]` major, `[#C]` minor; the headline is the
