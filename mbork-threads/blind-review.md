@@ -304,8 +304,14 @@ per-lens table, the one table in the file.
     emacs --batch -l <skill-dir>/mbork-threads.el \
           -f mbork-blind-review-lint-batch mbork.local/blind-reviews/<name>.org
 
-**In chat**, report only the file's path, the number of findings per severity, and which
-lenses the cap lowered, if any. The findings live in the file; a chat copy would drift.
+**In chat**, three lines and nothing else -- never the findings themselves, not even their
+headlines; they live in the file, and a chat copy would drift:
+
+    **Blind review:** mbork.local/blind-reviews/<name>.org
+    **Run:** <wt | hash | A..B> vs <base>; lenses correctness, dry, style; cap expensive
+      (lowered: none); rounds 1; thorough no
+    **Findings:** 7 (critical 0, major 3, minor 4); recommended fix now 4, defer 2, skip 1;
+      dropped 3
 
 
 ## Harness

@@ -41,8 +41,9 @@ The file has, in this order:
   reader of the *archived* file (see "The legend in the file" in `threads.md`).
   Never the rules.
 - **`* Commit message`** -- the proposed message, in an example block. It lives
-  here, not only in chat, and changes whenever the change does: a message that
-  has stopped matching the diff is worse than none.
+  here, and changes whenever the change does: a message that has stopped
+  matching the diff is worse than none. Never put it in chat, not even its
+  subject: a partial copy reads as the whole message.
 - **`* Reading order`** -- one level-2 `TODO` item per part of the change: core
   first, then its consumers, then tests. Each item has a link, a `Scope:` line
   and a line on what to check (below).
@@ -131,7 +132,10 @@ the current diff -- staged, unstaged and untracked -- go through, in order:
 5. **Checks** -- run them again and update their results.
 6. **Lint and state** (below), and report what is outstanding.
 
-In chat, say which sections changed, without repeating their content.
+In chat, one line of counts and nothing of the file's content (its path never
+changes, so it is not named):
+
+    **Human review:** 2 items new, 1 changed; 3 threads answered; checks pass
 
 ## Checks
 

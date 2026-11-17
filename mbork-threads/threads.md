@@ -124,7 +124,11 @@ The keyword names **whose turn it is**, not who spoke:
 - **The answers live in the file, not in chat.** Never repeat, summarize or even
   *list* the thread replies in the session: a count ("answered 7 threads") plus
   the files touched is the whole report. Two copies drift, and the chat one is
-  the one nobody archives.
+  the one nobody archives. The same holds whenever you write a discussion file
+  of any kind (a review, a discussion, a reply): the chat message names the
+  file and gives counts -- threads answered, findings, items -- and repeats
+  nothing of its content, not even a list of headlines. Each workflow says
+  which counts.
 - **Point out a state slip**: a thread whose keyword disagrees with its last
   entry. Threads are found by keyword -- mbork's `C-c r w` lists the `TO-MBORK`
   ones across files, `C-c / T` searches one file -- so a slipped thread is
