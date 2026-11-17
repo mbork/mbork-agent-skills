@@ -5,7 +5,7 @@
 ;; Bookkeeping for the human-review workflow: asking questions (from the
 ;; review file or from a source buffer), walking the reading order and the
 ;; test plan, linting the file and checking it before archiving.  Threads,
-;; entries, the hand-off ("ping-pong") and the menu on C-c r come from
+;; entries, the hand-off (/ping-pong) and the menu on C-c r come from
 ;; `mbork-discussion'; this file registers its checks and menu columns there.
 ;; Part of the mbork-threads skill; load it through mbork-threads.el.
 ;;

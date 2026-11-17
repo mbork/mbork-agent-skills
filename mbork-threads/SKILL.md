@@ -3,10 +3,11 @@ name: mbork-threads
 description: >
   Threaded discussions between mbork and claude in Org files: TO-CLAUDE /
   TO-MBORK / CLOSED threads with append-only, timestamped entries, their lint
-  and state checks, and the "ping-pong" hand-off.  Use whenever reading,
+  and state checks, and the /ping-pong hand-off.  Use whenever reading,
   answering or writing threads in such a file (any Org file whose TODO
-  keywords include TO-CLAUDE, usually under mbork.local/), whenever mbork
-  says "ping-pong", and when he asks to discuss something in a file -- a plan,
+  keywords include TO-CLAUDE, usually under mbork.local/), on /ping-pong
+  (also when mbork writes it inside a message rather than at its start),
+  and when he asks to discuss something in a file -- a plan,
   a design note, a draft, open questions (mbork.local/discussions/).  In a
   repo that opts in to the human-review workflow (its CLAUDE.local.md says
   so, or mbork does during the session), also when presenting a commit's
@@ -31,7 +32,7 @@ commands use it to find the Elisp.
 ## What is where
 
 - **`threads.md`** -- the rules every discussion file shares: the shape of
-  threads and entries, the keywords, state slips, "ping-pong", the lock-file
+  threads and entries, the keywords, state slips, `/ping-pong`, the lock-file
   rule, the lint and the state check. Read it before reading, answering or
   writing any thread.
 - **`discuss.md`** -- discussion files about any topic in

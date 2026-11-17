@@ -100,7 +100,7 @@ A finding's link opens in another window."
 
 ;;;###autoload
 (defun mbork-blind-review-fix ()
-  "Mark the finding at point FIX: claude is to fix it on the next ping-pong."
+  "Mark the finding at point FIX: claude is to fix it on the next /ping-pong."
   (interactive)
   (unless (mbork-blind-review-buffer-p)
     (user-error "Not in a blind-review file"))
@@ -311,7 +311,7 @@ Blind review (in mbork.local/blind-reviews/*.org)
      (TODO) finding, whose link opens in the other window
   p  previous: the same, backwards
   f  mark the finding at point FIX: claude fixes it on the next
-     ping-pong and sets FIXED
+     /ping-pong and sets FIXED
   R  set the REASON property of the finding at point: why it is WONTFIX,
      INVALID or LATER.  Empty input removes it
   Other decisions with C-c C-t: WONTFIX, INVALID, or LATER (valid, not

@@ -7,7 +7,7 @@
 ;; append-only entries "- <who> [<inactive timestamp>] ...".  This file has
 ;; the parts every such file shares: locating and writing threads and
 ;; entries, building links into source files, replying and closing, the
-;; hand-off ("ping-pong"), the entry and link lint, the thread half of the
+;; hand-off (/ping-pong), the entry and link lint, the thread half of the
 ;; state check, and the menu on C-c r.  Workflows built on it register their
 ;; own checks and menu columns with `mbork-discussion-register-workflow'.
 ;;
@@ -486,7 +486,7 @@ TO-MBORK or CLOSED, claude's on TO-CLAUDE."
 (defconst mbork-discussion-hand-off "/ping-pong"
   "What `mbork-discussion-ping-pong' copies before the file name.
 The command of the ping-pong launcher skill, so that pasting the copy
-always loads the rules; a bare \"ping-pong\" in a message works too.")
+always loads the rules.  Claude Code runs it only at the start of a message.")
 
 (defun mbork-discussion--repo-relative (file)
   "FILE relative to the root of its git repository.

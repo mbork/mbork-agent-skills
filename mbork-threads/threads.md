@@ -144,24 +144,26 @@ The keyword names **whose turn it is**, not who spoke:
 - Do not poll the file. Read it when the user says so.
 - Discussion of a thread happens in the file, however long it gets; keep each
   entry focused. When the user asks about a thread in chat, answer in chat, and
-  suggest pasting the question into the thread and saying "ping-pong", so that
-  the answer also lands in the file, where it is kept.
+  suggest pasting the question into the thread and handing it over with
+  `/ping-pong`, so that the answer also lands in the file, where it is kept.
 - If an answer requires a code change, make it and **name the files touched** so
   the user can unstage and re-read them.
 
-## "ping-pong" means: take your turn
+## `/ping-pong` means: take your turn
 
-mbork's code-word, and a command: `/ping-pong` is a launcher skill that loads
-this one. The word appears on its own or inside a longer message, the command
-with or without an argument -- two forms either way:
+mbork's command for handing a file over: `/ping-pong` is a launcher skill that
+loads this one. Only the command counts, not the bare word in a message; and
+Claude Code runs a command only when the message starts with it, the rest of
+the message being its arguments. Two forms:
 
-- **`ping-pong <file>`** -- the form mbork's Elisp copies (`C-c r g`, as
-  `/ping-pong <file>`), with the path relative to the repository root. Take
-  your turn in that file only; `mbork-discussion-state-batch` on it (below)
-  lists what is waiting. The path goes into shell commands in single quotes, as
-  `'<file>'` below; refuse one that contains a quote.
-- **bare "ping-pong"** -- take your turn in every discussion file under
-  `mbork.local/` that has something waiting. Find them mechanically, in one go:
+- **`/ping-pong <file>`** -- the form mbork's Elisp copies (`C-c r g`), with
+  the path relative to the repository root. Take your turn in that file only;
+  `mbork-discussion-state-batch` on it (below) lists what is waiting. The path
+  goes into shell commands in single quotes, as `'<file>'` below; refuse one
+  that contains a quote.
+- **`/ping-pong` with no file** -- take your turn in every discussion file
+  under `mbork.local/` that has something waiting. Find them mechanically, in
+  one go:
 
       emacs --batch -l <skill-dir>/mbork-threads.el \
             -f mbork-discussion-live-batch mbork.local
@@ -174,7 +176,7 @@ with or without an argument -- two forms either way:
 entry of mbork's left unanswered, flip each to `TO-MBORK`, do whatever else the
 file's workflow says waits on you (its file in this skill says how), and report
 the count per file only (plus files touched, and any state slip, named as such).
-No other instruction is implied; a message that says "ping-pong" *and* asks
+No other instruction is implied; any text after the file name that asks
 something else means both.
 
 A file with nothing waiting is no error: say "nothing waiting" for it (and
@@ -202,8 +204,9 @@ here.
   a conflict resolution they did not ask for. Check with
   `ls -a <dir> | rg '^\.?#'` **before every read and every edit**; if one is
   there, stop and ask the user to save. The batch commands below refuse such a
-  file (exit 2). For a bare "ping-pong", `mbork-discussion-live-batch` skips a
-  locked file and names it: report it as skipped, and handle the other files.
+  file (exit 2). For `/ping-pong` with no file, `mbork-discussion-live-batch`
+  skips a locked file and names it: report it as skipped, and handle the other
+  files.
 - **The shape rules are enforced by a lint, not by care** -- all but one:
   Markdown in entries is not detected, so avoiding it is yours. Run the
   workflow's lint after every write and before reporting -- it includes these
