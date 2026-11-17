@@ -76,11 +76,16 @@ excludes per private path `p`:
      - `--no-index` instead of `git add --intent-to-add`: no index state to restore if
        the run is interrupted. -->
 
-- **Untracked files** (working-tree target only): list them with
+Two additions for a working-tree target, which can both apply at once:
+
+- **Untracked files** -- new files not yet added, which `git diff` never shows. They are
+  part of the change, so always add them: list them with
   `git ls-files --others --exclude-standard -z $X` and append
   `git diff $G --no-index -- /dev/null <file>` for each (exit status 1 is normal there).
-- **No commits yet** (`git rev-parse --verify --quiet HEAD` fails): use
-  `git diff $G --cached $X` instead of `git diff $G HEAD $X`, plus untracked files.
+- **No commits yet** -- a fresh repository, where `git rev-parse --verify --quiet HEAD`
+  fails, so there is no `HEAD` to diff against: diff the staged files with
+  `git diff $G --cached $X` instead of `git diff $G HEAD $X`, and add the untracked files
+  as above.
 
 Messages go to their own file, seen by one lens only (§4), so the other lenses stay blind
 to stated intent. If the diff is empty, stop and say so. As a safety net, check the written
