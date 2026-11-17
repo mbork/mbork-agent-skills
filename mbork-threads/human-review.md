@@ -8,7 +8,10 @@ and write no `human-review.org`.
 mbork reviews claude's work before committing it, staging reviewed hunks in
 Magit, and talks to claude through threads in `mbork.local/human-review.org`.
 The threads follow this skill's thread rules (`threads.md`); this file adds
-what is specific to reviewing a commit. Archiving a finished review is in `human-review-archive.md`.
+what is specific to reviewing a commit. Archiving a finished review is in
+`human-review-archive.md`. The same file also serves mbork reviewing commits
+that already exist -- a teammate's branch, say (see "Reviewing existing
+commits").
 
 "Human" because the reviewer is mbork: `/code-review` and `/blind-review` are
 the ones claude and its agents run, and an unqualified "review" in a repo that
@@ -140,6 +143,27 @@ In chat, one line of counts and nothing of the file's content (its path never
 changes, so it is not named):
 
     **Human review:** 2 items new, 1 changed; 3 threads answered; checks pass
+
+## Reviewing existing commits
+
+mbork may review commits that already exist, his teammates' or anyone's, with
+the same file. Then:
+
+- **The target** is a commit, a range `A..B` or a branch (as `A..B` against
+  where it forked), named by mbork. **It must be checked out**, by mbork, in
+  this repository or a `git worktree` he names: the links point into the
+  working tree. If `HEAD` is not the target's last commit, or the working tree
+  differs from it, stop and say so.
+- **The header** says `Target: ~<A>..<B>~` (or `~<commit>~`) instead of what
+  is to be committed; the lint reads the changed files from it.
+- **No `* Commit message` section**: there is nothing to commit. Everything
+  else is as above -- reading order, threads, checks, test plan.
+- **The index is no record here**: nothing is staged, so `DONE` on the items
+  is the only reading progress.
+- **Threads stay private.** Turning them into comments for the author is
+  mbork's, by hand.
+- **Archiving** is as in `human-review-archive.md`, named after the target's
+  last commit.
 
 ## Checks
 

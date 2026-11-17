@@ -22,7 +22,9 @@ The command itself enables the human-review workflow for this session. Then:
 - if it exists, bring it up to date ("Keeping the file up to date"), every step
   of the list, in order.
 
-Any arguments say what to pay special attention to.
+An argument naming a commit, a range or a branch means reviewing existing
+commits ("Reviewing existing commits"); any other arguments say what to pay
+special attention to.
 
 If those files are missing, stop and say that `mbork-threads` is not installed
 next to this skill.

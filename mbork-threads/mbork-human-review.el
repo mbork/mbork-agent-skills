@@ -383,20 +383,34 @@ A range's dash must be the ASCII hyphen-minus, not an en or em dash."
   (let ((out (apply #'mbork-human-review--git args)))
     (and out (split-string out "\n" t))))
 
-(defun mbork-human-review--changed-files (root)
-  "The files of the current change in the repository at ROOT, absolute.
-Staged, unstaged and untracked, outside the private directory, existing
+(defun mbork-human-review--target ()
+  "The reviewed range from a `Target: ~...~' header line, or nil.
+A range A..B as written; a single commit C as C^!, git's range for it."
+  (save-excursion
+    (goto-char (point-min))
+    (when (re-search-forward "^Target: *~\\([^~\n]+\\)~" nil t)
+      (let ((target (string-trim (match-string-no-properties 1))))
+        (if (string-search ".." target) target (concat target "^!"))))))
+
+(defun mbork-human-review--changed-files (root &optional target)
+  "The files of the change under review in the repository at ROOT, absolute.
+With TARGET, a git range, the files it changes; else the current change:
+staged, unstaged and untracked.  Outside the private directory, existing
 ones only (a deleted file has nothing to link to)."
   (let* ((default-directory root)
          (pathspec (list "--" ":(top)"
                          (format ":(top,exclude,glob)**/%s/**"
                                  mbork-discussion-private-dir)))
-         (tracked (or (apply #'mbork-human-review--git-lines
-                             "diff" "--name-only" "HEAD" pathspec)
+         (tracked (if target
                       (apply #'mbork-human-review--git-lines
-                             "diff" "--name-only" "--cached" pathspec)))
-         (untracked (apply #'mbork-human-review--git-lines
-                           "ls-files" "--others" "--exclude-standard" pathspec)))
+                             "diff" "--name-only" target pathspec)
+                    (or (apply #'mbork-human-review--git-lines
+                               "diff" "--name-only" "HEAD" pathspec)
+                        (apply #'mbork-human-review--git-lines
+                               "diff" "--name-only" "--cached" pathspec))))
+         (untracked (and (not target)
+                         (apply #'mbork-human-review--git-lines
+                                "ls-files" "--others" "--exclude-standard" pathspec))))
     (seq-filter #'file-exists-p
                 (mapcar (lambda (file) (expand-file-name file root))
                         (delete-dups (append tracked untracked))))))
@@ -415,7 +429,8 @@ file may be covered by a Scope range under another item's link."
             (pos (or (mbork-discussion--section "Reading order") (point-min)))
             (written (file-attribute-modification-time
                       (file-attributes buffer-file-name))))
-        (dolist (file (mbork-human-review--changed-files root))
+        (dolist (file (mbork-human-review--changed-files
+                       root (mbork-human-review--target)))
           (let ((name (file-relative-name file root)))
             (unless (member file linked)
               (mbork-discussion--report pos 'warning

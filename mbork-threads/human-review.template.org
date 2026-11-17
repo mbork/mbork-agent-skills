@@ -5,6 +5,7 @@
 # commit lands and it moves to mbork.local/human-reviews/ as a record.
 
 Working tree against ~<base commit>~, to be <committed | amended into ~<subject>~>.
+<Or, reviewing existing commits: Target: ~<A>..<B>~ (or ~<commit>~); no * Commit message.>
 Files: <list>.
 
 * How this file works
