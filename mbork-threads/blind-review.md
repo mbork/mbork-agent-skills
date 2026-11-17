@@ -256,20 +256,40 @@ agents and rounds into ONE set of findings:
 
 ## 6. Write the review file
 
-Threads and entries follow this skill's thread rules; read `threads.md` first. `mbork-blind-review.el` holds the
-lint and state check below, and mbork's commands for reading a review, on `C-c r`.
+Threads and entries follow this skill's thread rules; read `threads.md` first.
+`mbork-blind-review.el` holds the lint and state check below, and mbork's commands for
+reading a review, on `C-c r`.
 
 **Files**, in `mbork.local/blind-reviews/` (create the dir if needed), all sharing one
 `<name>` = `<YYYY-MM-DD>-<HHMM>-<target-slug>-blind-review`, the time from
 `date +%Y-%m-%d-%H%M` -- the suffix says what the file is wherever its name turns up:
 - `<name>.org` — the review: `cp --no-clobber` this skill's `blind-review.template.org`,
   then fill it in place (the lint reports a missing section);
-- `<name>.diff` — a copy of `$D/blind-review.diff`, exactly what the reviewers saw;
+- `<name>.diff` — a copy of `$D/blind-review.diff`, exactly what the reviewers saw (a later
+  run adds its own, below);
 - `<name>.raw.txt` — every reviewer's report, verbatim, each under a line naming its lens,
   tier and round, so the dedup can be checked when a count looks suspicious.
 
 `<target-slug>`: `wt-<short HEAD>` for the working tree, `<short hash>` for a commit,
-`<short A>-<short B>` for a range. If `<name>.org` already exists, stop and ask.
+`<short A>-<short B>` for a range.
+
+**A later run on the same work goes into the same file.** Before writing, look for an
+earlier review of it: a file in `mbork.local/blind-reviews/` with the same `<target-slug>`
+(add the run to it without asking), or else the newest review that is not settled (ask
+mbork whether this run follows up on it, unless his request says). Run `<k>` of a file --
+not to be confused with `--rounds`, the repeats within one run -- then:
+- writes its diff and raw reports next to the earlier ones, as `<name>-run-<k>.diff` and
+  `<name>-run-<k>.raw.txt`; nothing earlier is replaced, and `<name>` stays the first run's;
+- adds a header line for itself: its date, target, base, diff and raw links, lenses and
+  options;
+- appends its new findings at the end of `* Findings`, in the order of §5 among
+  themselves, numbered on from the highest `CUSTOM_ID` in the file (`f<N>` continues
+  across runs and never restarts), each with a `RUN` property; earlier findings keep their
+  places, which mbork may already have read;
+- does not repeat a finding an earlier run raised: it updates that finding's `RAISED`
+  instead and adds `Raised again in run <k>.` to its body; one already `FIXED`, `ACCEPTED`
+  or rejected comes back only as §5 says for rejected findings, linked to the old one;
+- adds its rows to `* Counts`, with the run in a column of its own.
 
 **The header** says what was reviewed and how: the target and its base (below), the links
 to `<name>.diff` and `<name>.raw.txt`, the lenses with their tiers and why they were

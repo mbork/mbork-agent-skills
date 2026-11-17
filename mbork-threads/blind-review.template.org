@@ -11,6 +11,7 @@ Lenses: <lens tag> (<tier>), ...  -- e.g. correctness (expensive), dry (average)
 Why these lenses: <the change's class, and what was dropped>.
 Cap: <tier> (lowered: <lenses> | none).  Rounds: <N>.  Thorough: <yes | no>.
 Stripped: <private paths | nothing>.
+<Each later run adds a line: Run <k> (<date>): <target> vs <base>; [[file:<name>-run-<k>.diff]]; [[file:<name>-run-<k>.raw.txt]]; lenses ...; cap ...>
 
 * How this file works
 A legend for reading this file; the rules live in the =mbork-threads= skill.
@@ -49,9 +50,9 @@ settled (mbork agreed, or considered it settled; only he sets it).  Entries:
 - <lens>: <finding> -- <why dropped>
 
 * Counts
-| lens | raw | kept | dropped |
-|------+-----+------+---------|
-|      |     |      |         |
+| run | lens | raw | kept | dropped |
+|-----+------+-----+------+---------|
+|   1 |      |     |      |         |
 
 * Org setup
 #+STARTUP: content
