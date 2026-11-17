@@ -13,7 +13,7 @@ gives one, is the finding's `REASON` property -- not a thread, where an entry pl
 closed thread would be a state slip.
 
 **Fix only `FIX` findings** -- never a `TODO` one unasked, whatever its
-recommendation. A `FIX` finding waits on you like a `TO-CLAUDE` thread, so
+recommendation -- and one commit's worth at a time (`threads.md`). A `FIX` finding waits on you like a `TO-CLAUDE` thread, so
 `/ping-pong` covers it (`threads.md`). When you have fixed it, set it to `FIXED` and
 add a line at the end of its body, `Fixed <stamp>: <files touched>`, with the stamp
 taken as `threads.md` says. If the fix moved the code its working-tree link points

@@ -29,6 +29,10 @@ reading order and a scratchpad, never a second record.
 
 ## Writing the review file
 
+Present **one commit's worth at a time**: when the work splits into several
+commits, bring the file up to date for the first and stop until mbork has
+committed it, unless he asks for all of them in one go.
+
 When presenting a commit's worth of work, write `mbork.local/human-review.org`
 from this skill's `human-review.template.org`. **If the file already exists,
 stop and ask:** an earlier review is unfinished or was never archived, and

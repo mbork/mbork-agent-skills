@@ -152,6 +152,10 @@ The keyword names **whose turn it is**, not who spoke:
   `/ping-pong`, so that the answer also lands in the file, where it is kept.
 - If an answer requires a code change, make it and **name the files touched** so
   the user can unstage and re-read them.
+- **One commit's worth at a time.** When the changes asked for belong in
+  several commits (several threads, several findings), make the first commit's
+  worth and stop, so that mbork reviews and commits it before the next --
+  unless he asks for all of them in one go.
 
 ## `/ping-pong` means: take your turn
 
