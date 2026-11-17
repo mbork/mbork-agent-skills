@@ -118,8 +118,11 @@ item's link:
 - mbork [2026-09-19 Fri 11:40] ...
 ```
 
-Questions under items and under `* General discussion` are found by the same
-keyword search, so nothing is lost by scattering them.
+Threads go in three more places: under a test-plan step (about that step),
+directly under `* Checks` (about a check or its result; there are no items
+there), and under `* General discussion` (about the whole change). Questions in
+all of them are found by the same keyword search, so nothing is lost by
+scattering them; the Elisp offers each place when mbork asks a question.
 
 **Link a change that comes from a blind-review finding to the finding**, on its
 own line in the item or `Changed since` entry: `From blind review:

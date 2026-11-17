@@ -63,10 +63,12 @@
     (user-error "Not in %s" (mbork-human-review--relative-file))))
 
 (defun mbork-human-review--context ()
-  "Where point is: (item . MARKER), (step . MARKER), (threads . MARKER) or nil.
+  "Where point is: (item . MARKER), (step . MARKER), (threads . MARKER),
+(checks . MARKER) or nil.
 An item is a level-2 headline under `Reading order', a step one under
 `Test plan', and point anywhere in its subtree, nested threads included,
-counts as being in it.  `threads' is the general-discussion section."
+counts as being in it.  `threads' is the general-discussion section,
+`checks' the `Checks' section."
   (save-excursion
     (when (ignore-errors (org-back-to-heading t) t)
       (let (item)
@@ -78,7 +80,8 @@ counts as being in it.  `threads' is the general-discussion section."
           (cond ((equal title "Reading order") (and item (cons 'item item)))
                 ((equal title "Test plan") (and item (cons 'step item)))
                 ((mbork-discussion--general-section-p title)
-                 (cons 'threads (point-marker)))))))))
+                 (cons 'threads (point-marker)))
+                ((equal title "Checks") (cons 'checks (point-marker)))))))))
 
 (defun mbork-human-review--level-2 (kind keyword)
   "Markers of all level-2 headlines of context KIND, in KEYWORD if non-nil."
@@ -168,7 +171,9 @@ Return its marker; choosing the general-discussion section inserts it
 when the file has none.  DEFAULT is a marker preselected in the prompt,
 or nil for the general discussion.  Steps are numbered T1, T2, ..."
   (let* ((general (concat "* " mbork-discussion-general-section))
+         (checks (mbork-discussion--section "Checks"))
          (choices (append (list (cons general nil))
+                          (and checks (list (cons "* Checks" checks)))
                           (mbork-human-review--numbered
                            "" (mbork-human-review--items))
                           (mbork-human-review--numbered
@@ -190,10 +195,10 @@ or nil for the general discussion.  Steps are numbered T1, T2, ..."
 ;;;###autoload
 (defun mbork-human-review-ask (&optional in-threads)
   "Start a TO-CLAUDE thread where point is, prompting for its title.
-Inside a reading-order item or a test-plan step, nest it there.  In the
-general-discussion section, or with prefix argument IN-THREADS, put it
-there (inserting the section if needed) with a prompted link.  Anywhere
-else, ask which."
+Inside a reading-order item, a test-plan step or `Checks', nest it
+there.  In the general-discussion section, or with prefix argument
+IN-THREADS, put it there (inserting the section if needed) with a
+prompted link.  Anywhere else, ask which."
   (interactive "P")
   (mbork-human-review--require-review-buffer)
   (let* ((context (mbork-human-review--context))
@@ -804,8 +809,8 @@ Human review (in mbork.local/human-review.org, or a source buffer below it)
      covers point
   a  ask here: from a source buffer, a question about point; prompts
      where it goes, defaulting to the item covering point
-  A  ask in the review file: under the item or test step at point,
-     else General discussion (with a link).  C-u: always there
+  A  ask in the review file: under the item, test step or Checks at
+     point, else General discussion (with a link).  C-u: always there
   c  copy a commit message from * Commit message
   s  in the review file: what still blocks archiving
 ")
