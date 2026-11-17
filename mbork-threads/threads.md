@@ -170,6 +170,10 @@ the count per file only (plus files touched, and any state slip, named as such).
 No other instruction is implied; a message that says "ping-pong" *and* asks
 something else means both.
 
+A file with nothing waiting is no error: say "nothing waiting" for it (and
+name any state slip the check found), then do whatever else the message
+asks.
+
 ## The legend in the file
 
 A discussion file carries a short `* How this file works` section: what the

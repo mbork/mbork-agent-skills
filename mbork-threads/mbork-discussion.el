@@ -501,8 +501,8 @@ Outside a repository, FILE abbreviated, so it still names one file."
 FILE is BUFFER's file relative to its repository root, which is where
 claude runs, so the hand-off names the file to answer in.  Reports the
 TO-CLAUDE count, anything else the workflow says waits on claude, and any
-state slips.  With nothing waiting, say so loudly and copy nothing --
-usually a forgotten flip."
+state slips.  With nothing waiting, copy it anyway -- the message may ask
+claude something else -- but ding and say so: it may be a forgotten flip."
   (with-current-buffer buffer
     (save-buffer)
     (let* ((threads (length (mbork-discussion--threads "TO-CLAUDE")))
@@ -515,11 +515,11 @@ usually a forgotten flip."
            (slips-text (if slips (concat "Slips: " (string-join slips "; ")) ""))
            (hand-off (concat mbork-discussion-hand-off " "
                              (mbork-discussion--repo-relative buffer-file-name))))
+      (kill-new hand-off)
       (if (zerop count)
           (progn (ding)
-                 (message "NOTHING waiting on claude -- a forgotten flip?  %s"
-                          slips-text))
-        (kill-new hand-off)
+                 (message "Copied \"%s\", but NOTHING waits on claude -- a forgotten flip?  %s"
+                          hand-off slips-text))
         (message "Copied \"%s\": %s.  %s" hand-off what slips-text)))))
 
 ;;;###autoload
