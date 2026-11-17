@@ -210,7 +210,8 @@ Before presenting the next commit, report any thread still in `TO-CLAUDE`.
 
 - `human-review.org` is **not versioned while the review is live** -- it churns
   too fast to version usefully; it becomes a record when archived.
-- A question that turns out to be a finding goes to the repo's ideas file
-  (`mbork.local/IDEAS.org`): the review file is archived per commit, so a
-  finding left in it is filed under a commit nobody will re-read looking for
-  open work.
+- A question that turns out to be a finding is saved where the project keeps
+  such work -- its instructions say where (a TODO file, an issue tracker); if
+  they don't, ask mbork each time. Never leave it only in the review file: that
+  is archived per commit, so a finding left in it is filed under a commit
+  nobody will re-read looking for open work.

@@ -8,8 +8,8 @@ everywhere.
 
 Discussion files live in **`mbork.local/`** at the repository root, always
 (never in a subdirectory, never outside the repository): mbork's
-private directory, never committed, holding reviews, notes, the backlog and
-anything else that is his and this machine's. The Elisp reads the name from
+private directory, never committed, holding reviews, notes and anything else
+that is his and this machine's. The Elisp reads the name from
 the constant `mbork-discussion-private-dir`; the text spells it out literally,
 so a rename means changing that constant and grepping these files.
 

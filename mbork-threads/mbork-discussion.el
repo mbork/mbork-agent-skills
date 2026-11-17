@@ -36,8 +36,7 @@
 
 (defconst mbork-discussion-private-dir "mbork.local"
   "The directory, at a repository's root, that holds mbork's private files.
-Discussion files live there: reviews, notes, the backlog.  It is never
-committed.")
+Discussion files live there: reviews, notes.  It is never committed.")
 
 (defconst mbork-discussion-peer-name "claude"
   "The author on the other side of every thread.")

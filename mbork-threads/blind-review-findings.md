@@ -19,6 +19,12 @@ add a line at the end of its body, `Fixed <stamp>: <files touched>`, with the st
 taken as `threads.md` says. If the fix moved the code its working-tree link points
 at, repoint the link; the `As reviewed:` link stays as it is.
 
+**A `LATER` finding waits on you too**, until it is in the project's backlog:
+file it where the project keeps deferred work -- its instructions say where (a
+TODO file, an issue tracker); if they don't, ask mbork, each time -- and add a
+line at the end of its body, `Backlog <timestamp>: <where>`. The review file is
+a record, not a backlog: nobody re-reads it looking for open work.
+
 **In a repo that uses the human-review workflow**, a fix is a change like any
 other: once a commit's worth of findings is fixed, bring
 `mbork.local/human-review.org` up to date (`human-review.md`, "Keeping the file
@@ -32,7 +38,8 @@ A review is settled when
     emacs --batch -l <skill-dir>/mbork-threads.el \
           -f mbork-blind-review-state-batch mbork.local/blind-reviews/<name>.org
 
-exits 0 -- no finding in `TODO` or `FIX`, no thread waiting. Only then check the three
+exits 0 -- no finding in `TODO` or `FIX`, no `LATER` one without its `Backlog`
+line, no thread waiting. Only then check the three
 files in, each with `<skill-dir>/rcs-ci '<file>' '<message>'`: from then on they are a
 record.
 

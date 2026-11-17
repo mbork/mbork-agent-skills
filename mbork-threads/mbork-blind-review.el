@@ -5,7 +5,8 @@
 ;; The lint and the state check for the Org files /blind-review writes to
 ;; mbork.local/blind-reviews/.  A finding is a level-2 headline under
 ;; `* Findings', in TODO until mbork decides it: FIX (claude is to fix it,
-;; then sets FIXED), WONTFIX, INVALID or LATER.  Threads, entries, the
+;; then sets FIXED), WONTFIX, INVALID or LATER (claude is to file it in the
+;; project's backlog, then adds a `Backlog' line).  Threads, entries, the
 ;; hand-off and the menu on C-c r come from `mbork-discussion'; this file
 ;; registers its checks, its commands and its menu column there.  Part of
 ;; the mbork-threads skill; load it through mbork-threads.el.
@@ -130,12 +131,25 @@ slip; later reviews read it when they meet the same finding again."
       (org-entry-put finding "REASON" reason)
       (message "REASON: %s" reason))))
 
+(defun mbork-blind-review--filed-p (finding)
+  "Non-nil when FINDING's body has a `Backlog' line: filed in the backlog."
+  (org-with-point-at finding
+    (string-match-p "^[ \t]*Backlog " (mbork-discussion--body))))
+
 (defun mbork-blind-review--claude-waiting ()
-  "The findings waiting on claude: those in FIX, as (MARKER . LABEL)."
-  (mapcar (lambda (finding)
-            (cons finding
-                  (format "FIX: %s" (mbork-discussion--headline-text finding))))
-          (mbork-blind-review--findings "FIX")))
+  "The findings waiting on claude, as (MARKER . LABEL).
+Those in FIX, and those in LATER not yet filed in the backlog."
+  (append
+   (mapcar (lambda (finding)
+             (cons finding
+                   (format "FIX: %s" (mbork-discussion--headline-text finding))))
+           (mbork-blind-review--findings "FIX"))
+   (mapcar (lambda (finding)
+             (cons finding
+                   (format "LATER, not in the backlog yet: %s"
+                           (mbork-discussion--headline-text finding))))
+           (seq-remove #'mbork-blind-review--filed-p
+                       (mbork-blind-review--findings "LATER")))))
 
 ;;;; Lint
 
