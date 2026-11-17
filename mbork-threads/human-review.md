@@ -53,7 +53,12 @@ The file has, in this order:
 - **`* Commit message`** -- the proposed message, in an example block. It lives
   here, and changes whenever the change does: a message that has stopped
   matching the diff is worse than none. Never put it in chat, not even its
-  subject: a partial copy reads as the whole message.
+  subject: a partial copy reads as the whole message. Its form follows the
+  project: what its instructions (the files the harness loads as the
+  project's instructions) say about commit messages, and failing that, the
+  style of its recent `git log` -- subject length and form, prefixes, body
+  wrapping. The skill imposes no rules of its own, and relies on no other
+  skill's.
 - **`* Reading order`** -- one level-2 `TODO` item per part of the change: core
   first, then its consumers, then tests. Each item has a link, a `Scope:` line
   and a line on what to check (below).
