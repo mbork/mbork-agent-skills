@@ -12,6 +12,8 @@
 - Stripped :: <private paths | nothing>
 - Why these lenses :: <the change's class, and what was dropped>
 - Files :: [[file:<name>.diff]] (the reviewed diff), [[file:<name>.raw.txt]] (raw reports)
+<Once mbork has said, for reviewed code already committed:
+- Fixes go in :: <new commits | fixup! commits | amends>>
 <For a commit or range, if so: Working tree differs from the target; trust the As reviewed links.>
 <Each later run adds an entry:
 - Run <k> :: <date>; <target> vs <base>; lenses ...; cap ...; [[file:<name>-run-<k>.diff]], [[file:<name>-run-<k>.raw.txt]]>

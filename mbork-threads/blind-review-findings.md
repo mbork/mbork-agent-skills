@@ -24,6 +24,14 @@ taken as `threads.md` says. `FIXED` is not done: it waits on mbork, who sets
 not. If the fix moved the code its working-tree link points
 at, repoint the link; the `As reviewed:` link stays as it is.
 
+**When the reviewed code is already committed**, a fix can become a new commit, a
+`fixup!` commit for `git rebase --autosquash`, or an amend; which one varies per repo.
+Follow the project's instructions; if they say nothing, ask mbork before the first fix of
+this review, and record his answer in the review file's header as `- Fixes go in ::
+<new commits | fixup! commits | amends>`. Ask again for every other review: the answer
+belongs to one review file, never carried over from another, nor from earlier in the
+session.
+
 **A `LATER` finding waits on you too**, until it is in the project's backlog:
 file it where the project keeps deferred work -- its instructions say where (a
 TODO file, an issue tracker); if they don't, ask mbork, each time -- and add a
