@@ -7,6 +7,7 @@
 Working tree against ~<base commit>~, to be <committed | amended into ~<subject>~>.
 <Or, reviewing existing commits: Target: ~<A>..<B>~ (or ~<commit>~); no * Commit message.>
 Files: <list>.
+Size: code +<N>/-<N>, comments ~+<N>/-<N>, tests +<N>/-<N>.
 
 * How this file works
 A legend for reading this file; the rules live in the =mbork-threads= skill.

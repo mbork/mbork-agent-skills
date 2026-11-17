@@ -46,6 +46,13 @@ a missing one.
 
 The file has, in this order:
 
+- **The header** -- what is reviewed (against which base, to be committed or
+  amended into what; or the `Target:` of existing commits), the files, and a
+  `Size:` line: lines added and removed in code, in comments and docstrings,
+  and in tests, e.g. `Size: code +120/-40, comments +35/-10, tests +80/-0`.
+  Code plus comments and tests come from `git diff --numstat`, split by path
+  by the project's test layout; the comment share is your count from the diff
+  (subtract it from the code), prefixed with `~` when estimated.
 - **`* How this file works`** -- the legend, as the template has it: what the
   two TODO sequences and the thread keywords mean, for mbork and for a later
   reader of the *archived* file (see "The legend in the file" in `threads.md`).
@@ -144,7 +151,8 @@ the current diff -- staged, unstaged and untracked -- go through, in order:
    claim exactly what the diff does, and does the body still match?
 4. **Test plan** -- steps for new user-visible behavior; drop the ones that no
    longer apply.
-5. **Checks** -- run them again and update their results.
+5. **Checks** -- run them again and update their results; update the header's
+   `Size:` line too.
 6. **Lint and state** (below), and report what is outstanding.
 
 In chat, one line of counts and nothing of the file's content (its path never
