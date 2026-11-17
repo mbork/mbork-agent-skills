@@ -51,6 +51,14 @@ he has partly worked on still blocks.
    The slug is the commit's subject without a leading `type(scope):` prefix,
    if any, lowercase, with every run of characters other than letters and
    digits turned into one dash.
+
+   **A second review of the same commit** -- typically a change amended into a
+   commit that already has an archive -- would get the same name. First bring
+   the names up to date ("Names follow their commits", below, which renames
+   the earlier archive to the amended commit), then give the new archive the
+   first free suffix `--2`, `--3`, ...: `<...>-<subject-slug>--2.org`. A slug
+   never holds two dashes in a row, so the suffix cannot be mistaken for part
+   of it, and the checks below keep it through renames.
 2. Add a header line naming the commit and saying the threads are settled.
 3. Links to blind-review findings move one level down: make
    `blind-reviews/...` into `../blind-reviews/...`.
@@ -70,17 +78,19 @@ commit's, traces a rewritten commit to its successor (by patch ID, then by
 subject) and prints the name to rename to; exit 0 is "Archive names: all
 current". It renames nothing. Run it after any rewrite mbork mentions or you
 make, before presenting the next commit, before he opens a PR (after which
-rebases are rare), and after archiving.
+rebases are rare), and before and after archiving.
 
-**Renaming an archive:**
+**Renaming an archive:** run the same command with `--apply` after the
+directory. For every archive with a proposed name it moves the `.org` *and*
+its `RCS/<name>,v`, and adds a dated `Renamed` line above the first headline,
+naming the new commit and saying the old one below is the commit as reviewed.
+It refuses to rename onto an existing name (give one of the two a suffix, as
+above) and leaves alone what it cannot resolve. Then, by hand:
 
-- Move the `.org` *and* its `RCS/<name>,v`.
 - Update references to the old *file name* elsewhere in `mbork.local/` (`rg`
   for it), but leave mentions of the old *hash* that record history ("landed as
   `abc1234`") as they are.
-- Add a dated line under the header: "Renamed <date>: the commit was re-made as
-  ~<new>~ (...); ~<old>~ below is the commit as reviewed".
-- Check in the archive and every note touched, each with
+- Check in each renamed archive and every note touched, each with
   `<skill-dir>/rcs-ci '<file>' '<message>'`.
 
 When the check finds no successor, or an ambiguous one, ask mbork rather than

@@ -532,7 +532,9 @@ untouched, 1 otherwise."
 (defconst mbork-human-review-archive-name-re
   (concat "\\`\\([0-9]\\{4\\}-[0-9][0-9]-[0-9][0-9]-[0-9]\\{4\\}\\)"
           "-\\([0-9a-f]\\{7,\\}\\)-\\(.+\\)\\.org\\'")
-  "An archive's file name: the commit's time, its short hash, a slug.")
+  "An archive's file name: the commit's time, its short hash, a slug.
+The slug may end in --2, --3, ... for a second, third review of one
+commit; a slug proper never holds two dashes in a row.")
 
 (defconst mbork-human-review-successor-depth 1000
   "How many recent commits on any branch may succeed a rewritten one.")
@@ -609,54 +611,114 @@ subject match is (nil . \"subject, ambiguous\")."
   (format "%s-%s-%s.org" (mbork-human-review--commit-time commit)
           (substring commit 0 7) slug))
 
+;; A finding about an archive name is (SEVERITY MESSAGE), or, when the
+;; name has a known correct successor, (SEVERITY MESSAGE NEW-NAME NOTE):
+;; NOTE is the line `--apply' adds under the archive's header.
+
 (defun mbork-human-review--check-archive-name (name)
-  "Findings about archive NAME, as (SEVERITY MESSAGE) pairs.
+  "Findings about archive NAME; see above for their shape.
 Run with `default-directory' inside the repository."
   (if (not (string-match mbork-human-review-archive-name-re name))
       (list (list 'error "not <YYYY-MM-DD-HHMM>-<hash>-<slug>.org"))
     (let ((time (match-string 1 name))
           (hash (match-string 2 name))
-          (slug (match-string 3 name)))
+          (slug (match-string 3 name))
+          (today (format-time-string "%Y-%m-%d")))
       (if (mbork-human-review--on-a-branch-p hash)
-          (let ((committed (mbork-human-review--commit-time hash)))
+          (let ((committed (mbork-human-review--commit-time hash))
+                (new-name (mbork-human-review--archive-name hash slug)))
             (unless (string= time committed)
               (list (list 'error
                           (format "named %s, committed %s: rename to %s"
-                                  time committed
-                                  (mbork-human-review--archive-name hash slug))))))
-        (pcase (mbork-human-review--successor hash slug)
+                                  time committed new-name)
+                          new-name
+                          (format "Renamed %s: the commit's time changed from %s to %s."
+                                  today time committed)))))
+        (pcase (mbork-human-review--successor
+                hash (replace-regexp-in-string "--[0-9]+\\'" "" slug))
           (`(nil . ,how)
            (list (list 'error (format "%s is on no branch; successor: %s"
                                       hash how))))
           (`(,new . ,how)
-           (list (list 'error
-                       (format "%s is on no branch; rewritten as %s (by %s): rename to %s"
-                               hash (substring new 0 7) how
-                               (mbork-human-review--archive-name new slug)))))
+           (let ((new-name (mbork-human-review--archive-name new slug))
+                 (short (substring new 0 7)))
+             (list (list 'error
+                         (format "%s is on no branch; rewritten as %s (by %s): rename to %s"
+                                 hash short how new-name)
+                         new-name
+                         (format (concat "Renamed %s: the commit was re-made as ~%s~"
+                                         " (found by %s); ~%s~ below is the commit"
+                                         " as reviewed.")
+                                 today short how hash)))))
           (_ (list (list 'error (format "%s is on no branch and nothing replaced it"
                                         hash)))))))))
+
+(defun mbork-human-review--add-header-line (file line)
+  "Insert LINE into FILE above its first headline, as a paragraph of its own."
+  (with-temp-buffer
+    (insert-file-contents file)
+    (goto-char (point-min))
+    (if (re-search-forward "^\\* " nil t)
+        (beginning-of-line)
+      (goto-char (point-max)))
+    (insert line "\n\n")
+    (write-region nil nil file nil 'silent)))
+
+(defun mbork-human-review--rename-archive (dir name new-name note)
+  "Rename archive NAME in DIR to NEW-NAME, with its RCS file, adding NOTE.
+Return a line describing what was done, or signal an error when NEW-NAME
+is taken."
+  (let ((old (expand-file-name name dir))
+        (new (expand-file-name new-name dir))
+        (old-rcs (expand-file-name (concat "RCS/" name ",v") dir))
+        (new-rcs (expand-file-name (concat "RCS/" new-name ",v") dir)))
+    (when (or (file-exists-p new) (file-exists-p new-rcs))
+      (error "%s exists: give one of the two archives a suffix (-2, -3, ...)"
+             new-name))
+    (rename-file old new)
+    (when (file-exists-p old-rcs)
+      (rename-file old-rcs new-rcs))
+    (mbork-human-review--add-header-line new note)
+    (format "%s: renamed to %s; check it in, and update references to its old name"
+            name new-name)))
 
 ;;;###autoload
 (defun mbork-human-review-archive-names-batch ()
   "Check the archive names in the directory named on the command line.
 Each name must carry the commit's current time and a hash that is on some
 branch.  A rewritten commit (rebase, amend) is traced to its successor
-and the new name proposed; nothing is renamed.  Prints one finding per
-line, or \"Archive names: all current\"; exits 1 on any finding."
+and the new name proposed.  Prints one finding per line, or \"Archive
+names: all current\"; exits 1 on any finding.
+
+With `--apply' after the directory, also rename every archive that has a
+proposed name: move the file and its RCS/<name>,v, and add a `Renamed'
+line above its first headline.  It checks nothing in and touches no
+other file; it refuses to rename onto an existing name.  Exits 1 when
+anything is left unresolved."
   (let* ((dir (file-name-as-directory
                (expand-file-name
                 (or (pop command-line-args-left)
-                    (error "Usage: -f mbork-human-review-archive-names-batch DIR")))))
+                    (error "Usage: -f mbork-human-review-archive-names-batch DIR [--apply]")))))
+         (do-apply (equal (car command-line-args-left) "--apply"))
          (default-directory dir)
-         (findings nil))
+         (any-finding nil)
+         (any-left nil))
+    (when do-apply (pop command-line-args-left))
     (dolist (name (directory-files dir nil "\\.org\\'"))
-      (dolist (finding (mbork-human-review--check-archive-name name))
-        (push (format "%s: %s: %s" name (car finding) (cadr finding)) findings)))
-    (dolist (line (nreverse findings))
-      (princ (concat line "\n")))
-    (unless findings
+      (pcase-dolist (`(,severity ,message ,new-name ,note)
+                     (mbork-human-review--check-archive-name name))
+        (setq any-finding t)
+        (let ((done (and do-apply new-name
+                         (condition-case err
+                             (mbork-human-review--rename-archive dir name new-name note)
+                           (error (setq message (error-message-string err))
+                                  nil)))))
+          (unless done
+            (setq any-left t))
+          (princ (concat (or done (format "%s: %s: %s" name severity message)) "\n")))))
+    (unless any-finding
       (princ "Archive names: all current\n"))
-    (kill-emacs (if findings 1 0))))
+    (kill-emacs (if any-left 1 0))))
 
 ;;;; Commit message
 
