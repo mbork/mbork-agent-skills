@@ -16,6 +16,7 @@ description: >
   reviews: running one when mbork asks (/blind-review), and everything after
   it -- findings in FIX to fix, REASON, settling a review in
   mbork.local/blind-reviews/, verifying fixes, statistics on the lenses.
+user-invocable: false
 ---
 
 # mbork-threads
