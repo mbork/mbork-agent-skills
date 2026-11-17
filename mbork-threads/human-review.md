@@ -68,7 +68,9 @@ says what the item covers, and it **always carries a line range, names or
 not**. Where the hunks are whole definitions, name them *and* give the range:
 `~evict~ (24-41)`. Where names do not delimit it (`package.json`, a block of
 constants, part of a function), the range alone carries it. Several disjoint
-spans get several ranges.
+spans get several ranges. The dash in a range is the ASCII hyphen-minus
+(U+002D), never an en dash: the Elisp reads only the former, and the lint
+flags the latter.
 
 Both, always, because each fixes the other's failure: a name survives an edit
 but never says *how much* of the file the item means, and a range says exactly

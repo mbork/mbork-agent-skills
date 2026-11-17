@@ -362,13 +362,17 @@ things in other files."
                    (file-name-nondirectory file)))))))))))
 
 (defun mbork-human-review--lint-items ()
-  "Every reading-order item has a link and a Scope with a line range."
+  "Every reading-order item has a link and a Scope with a line range.
+A range's dash must be the ASCII hyphen-minus, not an en or em dash."
   (dolist (item (mbork-human-review--items))
     (unless (mbork-discussion--first-link item)
       (mbork-discussion--report item 'error "item has no link"))
     (let ((scope (mbork-human-review--item-scope-at item)))
       (cond ((null scope)
              (mbork-discussion--report item 'error "item has no Scope: line"))
+            ((string-match-p "[0-9][ \t]*[\u2013\u2014\u2012][ \t]*[0-9]" (cdr scope))
+             (mbork-discussion--report (car scope) 'error
+                                       "Scope: a range with an en or em dash; use -"))
             ((null (mbork-human-review--ranges-in (cdr scope)))
              (mbork-discussion--report (car scope) 'error "Scope: has no line range"))
             (t (mbork-human-review--lint-scope-names item (car scope)
