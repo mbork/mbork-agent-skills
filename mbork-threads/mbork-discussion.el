@@ -806,8 +806,19 @@ they are checked before the thread keywords."
                                       "no #+TODO: line declaring %s"
                                       (string-join keywords " "))))))))
 
+(defun mbork-discussion--lint-sections (&rest titles)
+  "Report each of TITLES that names no top-level section.
+`How this file works' is always required; a title that is the
+general-discussion section is found under its old names too."
+  (dolist (title (cons "How this file works" titles))
+    (unless (if (mbork-discussion--general-section-p title)
+                (mbork-discussion--general-section)
+              (mbork-discussion--section title))
+      (mbork-discussion--report (point-min) 'error "no `* %s' section" title))))
+
 (defun mbork-discussion--lint ()
   "The checks every discussion file shares."
+  (mbork-discussion--lint-sections)
   (mbork-discussion--lint-links)
   (mbork-discussion--lint-entries)
   (mbork-discussion--lint-setup))

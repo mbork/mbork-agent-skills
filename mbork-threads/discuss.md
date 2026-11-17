@@ -14,7 +14,8 @@ draft "into a discussion":
 - **Where:** `mbork.local/discussions/<topic-slug>.org` -- the slug lowercase
   letters, digits and dashes. If the file already exists, it is the same
   discussion: take your turn in it (`threads.md`) instead of writing a new one.
-- **How:** from this skill's `discussion.template.org`. One or two sentences on
+- **How:** `cp --no-clobber` this skill's `discussion.template.org` to the
+  file, then fill it in place -- never retype it, which drops sections. One or two sentences on
   what the discussion should settle, then the content in sections, one headline
   per step, part or question area.
 - **Your questions** go in as `TO-MBORK` threads under the section they are

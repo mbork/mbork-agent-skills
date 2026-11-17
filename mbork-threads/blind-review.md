@@ -261,7 +261,8 @@ lint and state check below, and mbork's commands for reading a review, on `C-c r
 
 **Files**, in `mbork.local/blind-reviews/` (create the dir if needed), all sharing one
 `<name>` = `<YYYY-MM-DD>-<HHMM>-<target-slug>`, the time from `date +%Y-%m-%d-%H%M`:
-- `<name>.org` — the review, from this skill's `blind-review.template.org`;
+- `<name>.org` — the review: `cp --no-clobber` this skill's `blind-review.template.org`,
+  then fill it in place (the lint reports a missing section);
 - `<name>.diff` — a copy of `$D/blind-review.diff`, exactly what the reviewers saw;
 - `<name>.raw.txt` — every reviewer's report, verbatim, each under a line naming its lens,
   tier and round, so the dedup can be checked when a count looks suspicious.

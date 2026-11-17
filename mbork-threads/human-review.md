@@ -36,10 +36,13 @@ Present **one commit's worth at a time**: when the work splits into several
 commits, bring the file up to date for the first and stop until mbork has
 committed it, unless he asks for all of them in one go.
 
-When presenting a commit's worth of work, write `mbork.local/human-review.org`
-from this skill's `human-review.template.org`. **If the file already exists,
-stop and ask:** an earlier review is unfinished or was never archived, and
-overwriting it destroys threads and progress that live nowhere else.
+When presenting a commit's worth of work, write `mbork.local/human-review.org`.
+**If the file already exists, stop and ask:** an earlier review is unfinished
+or was never archived, and overwriting it destroys threads and progress that
+live nowhere else. Otherwise copy this skill's template with
+`cp --no-clobber <skill-dir>/human-review.template.org mbork.local/human-review.org`
+and fill it in place -- never retype it, which drops sections; the lint reports
+a missing one.
 
 The file has, in this order:
 

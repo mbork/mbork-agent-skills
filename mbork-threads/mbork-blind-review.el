@@ -164,8 +164,7 @@ slip; later reviews read it when they meet the same finding again."
                                   "finding without a priority cookie [#A]-[#C]")))))
 
 (defun mbork-blind-review--lint ()
-  (unless (mbork-discussion--section "Findings")
-    (mbork-discussion--report (point-min) 'error "no `* Findings' section"))
+  (mbork-discussion--lint-sections "Findings" "Counts")
   (mbork-discussion--lint-links)
   (mbork-blind-review--lint-findings)
   (mbork-discussion--lint-entries)

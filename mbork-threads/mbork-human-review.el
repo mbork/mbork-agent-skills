@@ -443,6 +443,9 @@ file may be covered by a Scope range under another item's link."
                                         name))))))))
 
 (defun mbork-human-review--lint ()
+  (apply #'mbork-discussion--lint-sections
+         "Reading order" mbork-discussion-general-section "Checks"
+         (and (not (mbork-human-review--target)) '("Commit message")))
   (mbork-discussion--lint-links)
   (mbork-human-review--lint-items)
   (mbork-human-review--lint-coverage)
