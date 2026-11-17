@@ -497,6 +497,36 @@ any blocker, 0 when clear."
                            #'identity
                            "Clear to archive"))
 
+(defun mbork-human-review--touched ()
+  "Report every sign that mbork has worked on the review file.
+An item or step out of TODO, an entry of his, and a thread he has moved
+out of TO-MBORK.  None of them means he committed without touching it."
+  (dolist (item (append (mbork-human-review--items) (mbork-human-review--steps)))
+    (unless (equal (org-with-point-at item (org-get-todo-state)) "TODO")
+      (mbork-discussion--report item 'info "not TODO: %s"
+                                (mbork-discussion--headline-text item))))
+  (goto-char (point-min))
+  (while (re-search-forward mbork-discussion-entry-re nil t)
+    (when (equal (match-string 1) mbork-discussion-user-name)
+      (mbork-discussion--report (match-beginning 0) 'info "an entry of yours")))
+  (pcase-dolist (`(,thread ,keyword ,_) (mbork-discussion--thread-states))
+    (unless (equal keyword "TO-MBORK")
+      (mbork-discussion--report thread 'info "%s: %s" keyword
+                                (mbork-discussion--headline-text thread)))))
+
+;;;###autoload
+(defun mbork-human-review-untouched-batch ()
+  "Check that the review file on the command line is untouched by mbork.
+Untouched: every item and step in TODO, no entry of his, every thread in
+TO-MBORK.  Prints the signs of work, or \"Untouched\"; exit 0 when
+untouched, 1 otherwise."
+  (mbork-discussion--batch 'mbork-human-review-untouched-batch
+                           (lambda (file)
+                             (mbork-human-review--collect file
+                                                          #'mbork-human-review--touched))
+                           #'identity
+                           "Untouched"))
+
 ;;;; Archive names
 
 (defconst mbork-human-review-archive-name-re

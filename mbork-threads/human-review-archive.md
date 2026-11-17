@@ -23,7 +23,19 @@ would bury it in a file nobody re-reads:
           -f mbork-human-review-state-batch mbork.local/human-review.org
 
 Archive only on exit 0 ("Clear to archive"); otherwise say what is outstanding
-and archive nothing.
+and archive nothing -- with one exception.
+
+**A review mbork committed without touching** may be archived: he read the
+change elsewhere, and the commit says he accepts it. Check both mechanically:
+
+    emacs --batch -l <skill-dir>/mbork-threads.el \
+          -f mbork-human-review-untouched-batch mbork.local/human-review.org
+
+exits 0 ("Untouched") when every item and step is still `TODO`, no entry is
+his, and every thread is still `TO-MBORK`; and the commit must hold the whole
+reviewed change (`git status` shows none of it left). Then add a line under
+the header, "mbork committed without touching this file", and archive. A file
+he has partly worked on still blocks.
 
 ## How
 
