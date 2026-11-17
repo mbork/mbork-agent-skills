@@ -260,7 +260,8 @@ Threads and entries follow this skill's thread rules; read `threads.md` first. `
 lint and state check below, and mbork's commands for reading a review, on `C-c r`.
 
 **Files**, in `mbork.local/blind-reviews/` (create the dir if needed), all sharing one
-`<name>` = `<YYYY-MM-DD>-<HHMM>-<target-slug>`, the time from `date +%Y-%m-%d-%H%M`:
+`<name>` = `<YYYY-MM-DD>-<HHMM>-<target-slug>-blind-review`, the time from
+`date +%Y-%m-%d-%H%M` -- the suffix says what the file is wherever its name turns up:
 - `<name>.org` — the review: `cp --no-clobber` this skill's `blind-review.template.org`,
   then fill it in place (the lint reports a missing section);
 - `<name>.diff` — a copy of `$D/blind-review.diff`, exactly what the reviewers saw;
