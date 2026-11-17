@@ -19,6 +19,12 @@ add a line at the end of its body, `Fixed <stamp>: <files touched>`, with the st
 taken as `threads.md` says. If the fix moved the code its working-tree link points
 at, repoint the link; the `As reviewed:` link stays as it is.
 
+**In a repo that uses the human-review workflow**, a fix is a change like any
+other: once a commit's worth of findings is fixed, bring
+`mbork.local/human-review.org` up to date (`human-review.md`, "Keeping the file
+up to date") -- reading order, commit message, checks -- and link each change to
+its finding (`From blind review:`).
+
 ## Settling
 
 A review is settled when
