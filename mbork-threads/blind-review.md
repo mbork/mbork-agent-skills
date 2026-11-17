@@ -224,29 +224,36 @@ agents and rounds into ONE set of findings:
 - Dedupe overlapping findings; a finding raised by >1 lens/round is higher-confidence.
 - **Severity** is the reviewers', checked against the definitions in §4 when they
   disagree or one looks off; you decide, and the review file shows only your call.
-- Each finding: `file:line`, problem, fix, severity, effort, breaking-if-deferred, and a
-  recommendation.
+- Each finding: `file:line`, problem, fix, severity, effort, the two costs of deferring
+  it (risk and cost), and a recommendation.
 - **Effort** is your estimate of fixing it: a coarse time bucket (`<5 min`, `~15 min`,
   `~1 h`, `half day+`) and the SLoC touched. Estimate it yourself at merge time, not in the
   reviewers: you see the deduped final fix, they see only their own. False precision helps
   nobody. Write `0` SLoC for a comment-only or deletion fix, and `unknown` when the fix
   needs a design decision first, with a half-line saying what has to be decided.
-- **Breaking-if-deferred** answers one question: fixed now, before this lands, is it a free
-  change — but fixed later, once the code has shipped, does it break someone? Write
-  `breaking later` or `safe later`, plus a half-line naming what breaks. Say `breaking later`
-  when the fix would change a public function signature or return shape, a wire or serialized
-  format, a persisted schema, an external API, a published package export, or a config key
-  someone already sets. Getting a name or a default wrong is cheap today and expensive the
-  moment it has callers — that gap is the whole point of the field.
+- **Deferring it** is judged on two independent counts. Getting a name or a default wrong
+  is cheap today and expensive the moment it has callers — that gap is the whole point of
+  both.
+  - **Risk** (`DEFER_RISK`): fixed now, before this lands, is it a free change — but fixed
+    later, once the code has shipped, does it break someone? Write `breaking` or `safe`,
+    plus, for `breaking`, a half-line naming what breaks. Say `breaking` when the fix would
+    change a public function signature or return shape, a wire or serialized format, a
+    persisted schema, an external API, a published package export, or a config key someone
+    already sets.
+  - **Cost** (`DEFER_COST`): does fixing it later cost more than now, even when nothing
+    breaks? Write `flat` or `grows`, plus, for `grows`, a half-line on why — more callers
+    to update, more data to migrate, more code built on the mistake. A rename is `safe` but
+    `grows` with every new caller.
 - **Several fixes**: when more than one fix is reasonable and choosing is a judgement call,
   list them all, `Fix A`, `Fix B`, ..., the recommended one first, and name it in the
   recommendation (`FIX (A)`). Never several fixes for show: one obvious fix is just `Fix`.
 - **Recommendation**: the keyword you would have mbork set -- `FIX` (fix it now), `LATER`
   (valid, but not now) or `WONTFIX` (not worth fixing) -- with a half-line of why. Weigh
   severity against effort: call out any critical/major finding that is a `<5 min` fix, and
-  flag a minor one that turns out to be `half day+`. Every `breaking later` finding gets
-  `FIX` regardless of severity: a nit that is free now and a migration next month is the cheapest
-  thing in the review to fix and the most expensive to skip.
+  flag a minor one that turns out to be `half day+`. Every `breaking` finding gets `FIX`
+  regardless of severity: a nit that is free now and a migration next month is the
+  cheapest thing in the review to fix and the most expensive to skip. A `grows` finding
+  leans the same way: recommend `LATER` for it only with a reason.
 - **Rejected or deferred before**: list what mbork decided against in earlier reviews,
 
       emacs --batch -l <skill-dir>/mbork-threads.el \
@@ -261,8 +268,8 @@ agents and rounds into ONE set of findings:
   the finding, with `Deferred before:` and the link. Reviewers never see earlier reviews.
 - **Order** the findings by recommendation: the order is the "what to fix first" list.
   First every `FIX`, then every `LATER`, then every `WONTFIX`. Within each: by severity
-  (critical, major, minor), then by effort, smallest first; within `FIX`, a `breaking
-  later` finding goes ahead of the others of its severity.
+  (critical, major, minor), then by effort, smallest first; within `FIX` and `LATER`, a
+  `breaking` finding goes ahead of the others of its severity, and a `grows` one next.
 - Move anything speculative or contradicted by another agent to the dropped list, with the
   reason, so a suppressed real bug stays visible as text, not just as a number.
 - Count per lens: raw findings, kept, dropped.
@@ -318,12 +325,12 @@ fails, the header says the working tree differs and the `As reviewed:` links are
 **Each finding** is a level-2 headline under `* Findings`, in the order of §5:
 - keyword `TODO`; priority `[#A]` critical, `[#B]` major, `[#C]` minor; the headline is the
   one-line problem; tags are the lenses that raised it (`security`, `correctness`, `tests`,
-  `dry`, `style`, `generalist`), plus `breaking` for `breaking later`;
+  `dry`, `style`, `generalist`), plus `breaking` and `grows` for those costs of deferring;
 - directly below the headline, a property drawer (Org reads it nowhere else): `CUSTOM_ID`
   (`f1`, `f2`, ... in file order; links from other files use it, and it never changes once
   written), `Effort` as an Org duration (`0:05`, `0:15`, `1:00`, `4:00` for the four
-  buckets; omit it for `unknown`), `SLOC`, `DEFERRED`, `RAISED` (how many lenses and
-  rounds);
+  buckets; omit it for `unknown`), `SLOC`, `DEFER_RISK`, `DEFER_COST`, `RAISED` (how many
+  lenses and rounds);
 - below the drawer, a link to the working tree and, on the next line, `As reviewed:` and a
   link into `<name>.diff`. Both follow the link rules of `threads.md`: search strings that occur
   exactly once (in the diff, a hunk header or an added line usually is). A commit-message

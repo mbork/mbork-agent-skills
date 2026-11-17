@@ -21,8 +21,8 @@ the project's backlog), with any reason in a =REASON= property.  =FIXED=:
 claude fixed it, naming the files below it; =ACCEPTED=: mbork agrees.
 Priority: =[#A]= critical (data loss, a security hole, the main use broken),
 =[#B]= major (wrong in a plausible case, or likely to cause bugs), =[#C]=
-minor (the rest).  Tags: the lenses that raised it, and =breaking=
-when deferring the fix breaks someone later.
+minor (the rest).  Tags: the lenses that raised it; =breaking= when deferring
+the fix breaks someone later, =grows= when it only costs more later.
 Threads: the keyword names *whose turn it is*, not who spoke --
 =TO-CLAUDE= waiting on claude, =TO-MBORK= waiting on mbork, =CLOSED=
 settled (mbork agreed, or considered it settled; only he sets it).  Entries:
@@ -35,7 +35,8 @@ settled (mbork agreed, or considered it settled; only he sets it).  Entries:
    :CUSTOM_ID: f<N>
    :Effort:   <0:05 | 0:15 | 1:00 | 4:00>
    :SLOC:     <N | unknown>
-   :DEFERRED: <safe later | breaking later>: <what breaks>
+   :DEFER_RISK: <safe | breaking: <what breaks>>
+   :DEFER_COST: <flat | grows: <why>>
    :RAISED:   <N lenses, M/R rounds>
    :END:
    [[file:../../<path>::<search string>]]
