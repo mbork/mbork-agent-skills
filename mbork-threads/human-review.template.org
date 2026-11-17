@@ -8,30 +8,15 @@ Working tree against ~<base commit>~, to be <committed | amended into ~<subject>
 Files: <list>.
 
 * How this file works
-Two TODO sequences, declared in =* Org setup= at the bottom: =C-c C-t= cycles
-within one, =C-u C-c C-t= picks across both.
-
-Reading order: =TODO= -> =DONE= is *reading* progress only. The git index stays
-the record of what is reviewed -- staged means reviewed.
-
-Test plan: =TODO= -> =DONE= means the step was carried out and behaved as
-described.
-
-Threads: the keyword names *whose turn it is*, not who spoke.
-- =TO-CLAUDE= -- waiting on claude: unanswered.
-- =TO-MBORK=  -- waiting on mbork: answered, unread.
-- =CLOSED=    -- settled. *Only mbork sets this*, never claude.
-Entries are list items =- <who> [2026-09-19 Fri 11:02] ...= -- a full inactive
-Org timestamp -- oldest first, separated by a blank line; append only, and
-whoever writes flips the heading to the other's turn. *The dash sits in
-column 0*, whatever the heading level, with continuation lines at two spaces
-and nothing else indented to match a headline.
-A thread about one change is nested under its reading-order item; the =Threads=
-section is for what spans the whole change.
-
-How reviews are *run* -- reporting, state slips, links and scope lines,
-archiving -- lives in the =mbork-threads= skill, so that it is not frozen into
-every archived review.
+A legend for reading this file; the rules live in the =mbork-threads= skill.
+Reading order: =TODO= -> =DONE= is *reading* progress only; the git index is
+the record of what is reviewed (staged means reviewed).  Test plan: =DONE=
+means the step was carried out and behaved as described.
+Threads: the keyword names *whose turn it is*, not who spoke --
+=TO-CLAUDE= waiting on claude, =TO-MBORK= waiting on mbork, =CLOSED=
+settled (mbork agreed, or considered it settled; only he sets it).  Entries:
+=- <who> [<timestamp>] ...=, oldest first, append only.  A thread about one
+change sits under its item; =* Threads= holds what spans the whole change.
 
 * Commit message
 # Lives here, not only in chat, and is updated whenever the change is -- a

@@ -7,18 +7,12 @@
 settle.>
 
 * How this file works
-Threads: the keyword names *whose turn it is*, not who spoke.
-- =TO-CLAUDE= -- waiting on claude: unanswered.
-- =TO-MBORK=  -- waiting on mbork: answered, unread.
-- =CLOSED=    -- settled. *Only mbork sets this*, never claude.
-Entries are list items =- <who> [2026-09-19 Fri 11:02] ...= -- a full inactive
-Org timestamp -- oldest first, separated by a blank line; append only, and
-whoever writes flips the heading to the other's turn.  *The dash sits in
-column 0*, whatever the heading level.  A thread sits under the headline it
-is about; =* Threads= is for what concerns the whole topic.
-
-How discussions are *run* lives in the =mbork-threads= skill, so that it is
-not frozen into every file.
+A legend for reading this file; the rules live in the =mbork-threads= skill.
+Threads: the keyword names *whose turn it is*, not who spoke --
+=TO-CLAUDE= waiting on claude, =TO-MBORK= waiting on mbork, =CLOSED=
+settled (mbork agreed, or considered it settled; only he sets it).  Entries:
+=- <who> [<timestamp>] ...=, oldest first, append only.  A thread sits under
+the headline it is about; =* Threads= holds what concerns the whole topic.
 
 * <A section of the content: a step of the plan, a part of the design>
 <The content itself.>

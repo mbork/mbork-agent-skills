@@ -36,12 +36,10 @@ overwriting it destroys threads and progress that live nowhere else.
 
 The file has, in this order:
 
-- **`* How this file works`** -- the legend only: what the two TODO sequences
-  and the thread keywords mean and how an entry is shaped, which is what a
-  reader of the *archived* file needs, and a pointer to this skill. Never the
-  rules: they live here, in one copy that can be corrected, not in a snapshot
-  frozen into every archived review. Do not re-inflate the legend when a rule
-  changes; change the rule here.
+- **`* How this file works`** -- the legend, as the template has it: what the
+  two TODO sequences and the thread keywords mean, for mbork and for a later
+  reader of the *archived* file (see "The legend in the file" in `threads.md`).
+  Never the rules.
 - **`* Commit message`** -- the proposed message, in an example block. It lives
   here, not only in chat, and changes whenever the change does: a message that
   has stopped matching the diff is worse than none.

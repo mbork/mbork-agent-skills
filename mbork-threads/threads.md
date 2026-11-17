@@ -183,12 +183,15 @@ asks.
 
 ## The legend in the file
 
-A discussion file carries a short `* How this file works` section: what the
-keywords mean and how an entry is shaped -- what a reader of the *archived*
-file needs to parse the threads -- and a pointer to the workflow's skill for
-everything else. Not the rules: those live in this skill, which has one copy
-that can be corrected, rather than in a snapshot frozen into every archived
-file.
+A discussion file carries a short `* How this file works` section. It is not
+for you while you work on the file -- you have this skill -- but for mbork
+reading it, and for an agent reading an *archived* file later, when the rules
+may have changed since it was written. So it holds only what such a reader
+needs to parse the file: what the keywords meant and how an entry is shaped,
+in a few lines, and a pointer to this skill. Not the rules: those live in this
+skill, which has one copy that can be corrected, rather than in a snapshot
+frozen into every archived file. Never add a rule to a legend; change the rule
+here.
 
 ## Writing safely
 
