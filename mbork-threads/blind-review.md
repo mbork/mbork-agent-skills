@@ -238,10 +238,11 @@ agents and rounds into ONE set of findings:
   format, a persisted schema, an external API, a published package export, or a config key
   someone already sets. Getting a name or a default wrong is cheap today and expensive the
   moment it has callers — that gap is the whole point of the field.
-- **Recommendation**: `fix now`, `defer` or `skip`, with a half-line of why. Weigh severity
-  against effort: call out any critical/major finding that is a `<5 min` fix, and flag a
-  minor one that turns out to be `half day+`. Every `breaking later` finding gets `fix now`
-  regardless of severity: a nit that is free now and a migration next month is the cheapest
+- **Recommendation**: the keyword you would have mbork set -- `FIX` (fix it now), `LATER`
+  (valid, but not now) or `WONTFIX` (not worth fixing) -- with a half-line of why. Weigh
+  severity against effort: call out any critical/major finding that is a `<5 min` fix, and
+  flag a minor one that turns out to be `half day+`. Every `breaking later` finding gets
+  `FIX` regardless of severity: a nit that is free now and a migration next month is the cheapest
   thing in the review to fix and the most expensive to skip.
 - **Rejected or deferred before**: list what mbork decided against in earlier reviews,
 
@@ -256,7 +257,9 @@ agents and rounds into ONE set of findings:
   (`[[file:<file>::#<id>]]`), its reason, and why it is back. `LATER` is no rejection: keep
   the finding, with `Deferred before:` and the link. Reviewers never see earlier reviews.
 - **Order** the findings by recommendation: the order is the "what to fix first" list.
-  Severity first, effort as the tie-breaker, `breaking later` findings promoted.
+  First every `FIX`, then every `LATER`, then every `WONTFIX`. Within each: by severity
+  (critical, major, minor), then by effort, smallest first; within `FIX`, a `breaking
+  later` finding goes ahead of the others of its severity.
 - Move anything speculative or contradicted by another agent to the dropped list, with the
   reason, so a suppressed real bug stays visible as text, not just as a number.
 - Count per lens: raw findings, kept, dropped.
@@ -339,7 +342,7 @@ headlines; they live in the file, and a chat copy would drift:
     **Blind review:** mbork.local/blind-reviews/<name>.org
     **Run:** <wt | hash | A..B> vs <base>; lenses correctness, dry, style; cap expensive
       (lowered: none); rounds 1; thorough no
-    **Findings:** 7 (critical 0, major 3, minor 4); recommended fix now 4, defer 2, skip 1;
+    **Findings:** 7 (critical 0, major 3, minor 4); recommended FIX 4, LATER 2, WONTFIX 1;
       dropped 3
 
 
