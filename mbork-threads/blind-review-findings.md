@@ -18,7 +18,7 @@ several fixes (`Fix A`, `Fix B`, ...) gets the one its `CHOICE` property names, 
 mbork's `C-c r f` sets; with no `CHOICE`, ask in a thread rather than guess. A thread is
 also where he says that none of them will do. A `FIX` finding waits on you like a `TO-CLAUDE` thread, so
 `/ping-pong` covers it (`threads.md`). When you have fixed it, set it to `FIXED` and
-add a line at the end of its body, `Fixed <stamp>: <files touched>`, with the stamp
+add a line at the end of its body, `Fixed <timestamp>: <files touched>`, with the timestamp
 taken as `threads.md` says. `FIXED` is not done: it waits on mbork, who sets
 `ACCEPTED` when the fix is fine, or `FIX` again, with a thread saying why, when it is
 not. If the fix moved the code its working-tree link points
@@ -70,7 +70,7 @@ was wrong and what was claimed.
   to it? Answer `fixed`, `partly` or `not fixed`, and one line why." The
   private-paths rule holds as in `blind-review.md`, "Spawn the reviewers".
 - Wait for all, then record each verdict at the end of its finding's body:
-  `Verified <stamp> (<tier>): <verdict> -- <why>`. A `partly` or `not fixed` finding goes
+  `Verified <timestamp> (<tier>): <verdict> -- <why>`. A `partly` or `not fixed` finding goes
   back to `FIX`: mbork already decided it should be fixed. Then lint the file.
 - In chat: the counts per verdict, nothing else.
 
