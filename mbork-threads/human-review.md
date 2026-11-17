@@ -48,8 +48,8 @@ The file has, in this order:
   and a line on what to check (below).
 - **`* Changed since <the last round>`** -- only once mbork has started reading;
   see "Keeping the file up to date".
-- **`* Threads`** -- only what spans the whole change, such as the commit
-  message or a design-wide question.
+- **`* General discussion`** -- only what spans the whole change, such as the
+  commit message or a design-wide question.
 - **`* Checks`** -- the project's lint, type-check and test commands, each with
   its result: claude's evidence, already run.
 - **`* Test plan`** -- when the change is user-visible: level-2 `TODO` steps for
@@ -93,8 +93,8 @@ item's link:
 - mbork [2026-09-19 Fri 11:40] ...
 ```
 
-Questions under items and under `* Threads` are found by the same keyword
-search, so nothing is lost by scattering them.
+Questions under items and under `* General discussion` are found by the same
+keyword search, so nothing is lost by scattering them.
 
 **Link a change that comes from a blind-review finding to the finding**, on its
 own line in the item or `Changed since` entry: `From blind review:

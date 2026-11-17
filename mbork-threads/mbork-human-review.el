@@ -56,7 +56,7 @@
   "Where point is: (item . MARKER), (step . MARKER), (threads . MARKER) or nil.
 An item is a level-2 headline under `Reading order', a step one under
 `Test plan', and point anywhere in its subtree, nested threads included,
-counts as being in it."
+counts as being in it.  `threads' is the general-discussion section."
   (save-excursion
     (when (ignore-errors (org-back-to-heading t) t)
       (let (item)
@@ -64,10 +64,11 @@ counts as being in it."
           (when (= (org-current-level) 2)
             (setq item (point-marker)))
           (org-up-heading-safe))
-        (pcase (org-get-heading t t t t)
-          ("Reading order" (and item (cons 'item item)))
-          ("Test plan" (and item (cons 'step item)))
-          ("Threads" (cons 'threads (point-marker))))))))
+        (let ((title (org-get-heading t t t t)))
+          (cond ((equal title "Reading order") (and item (cons 'item item)))
+                ((equal title "Test plan") (and item (cons 'step item)))
+                ((mbork-discussion--general-section-p title)
+                 (cons 'threads (point-marker)))))))))
 
 (defun mbork-human-review--level-2 (kind keyword)
   "Markers of all level-2 headlines of context KIND, in KEYWORD if non-nil."
@@ -152,42 +153,44 @@ semicolon, or no range has appeared yet."
    markers))
 
 (defun mbork-human-review--choose-parent (default)
-  "Prompt for a thread's parent: an item, a step or `Threads'.
-Return its marker.  DEFAULT is a marker preselected in the prompt, or nil
-for `Threads'.  Steps are numbered T1, T2, ..."
-  (let* ((threads (or (mbork-discussion--section "Threads")
-                      (user-error "No `* Threads' section")))
-         (choices (append (list (cons "* Threads" threads))
+  "Prompt for a thread's parent: an item, a step or the general discussion.
+Return its marker; choosing the general-discussion section inserts it
+when the file has none.  DEFAULT is a marker preselected in the prompt,
+or nil for the general discussion.  Steps are numbered T1, T2, ..."
+  (let* ((general (concat "* " mbork-discussion-general-section))
+         (choices (append (list (cons general nil))
                           (mbork-human-review--numbered
                            "" (mbork-human-review--items))
                           (mbork-human-review--numbered
                            "T" (mbork-human-review--steps))))
          (default-name (car (or (and default
-                                     (seq-find (lambda (c) (= (cdr c) default))
+                                     (seq-find (lambda (c)
+                                                 (and (cdr c) (= (cdr c) default)))
                                                choices))
                                 (car choices))))
          (name (completing-read (format "Thread goes under (default %s): "
                                         default-name)
                                 (mapcar #'car choices) nil t nil nil
                                 default-name)))
-    (cdr (assoc name choices))))
+    (or (cdr (assoc name choices))
+        (mbork-discussion--ensure-general-section))))
 
 ;;;; Commands: threads
 
 ;;;###autoload
 (defun mbork-human-review-ask (&optional in-threads)
   "Start a TO-CLAUDE thread where point is, prompting for its title.
-Inside a reading-order item or a test-plan step, nest it there.  Under
-`Threads', or
-with prefix argument IN-THREADS, put it there with a prompted link.
-Anywhere else, ask which."
+Inside a reading-order item or a test-plan step, nest it there.  In the
+general-discussion section, or with prefix argument IN-THREADS, put it
+there (inserting the section if needed) with a prompted link.  Anywhere
+else, ask which."
   (interactive "P")
   (mbork-human-review--require-review-buffer)
   (let* ((context (mbork-human-review--context))
-         (parent (cond (in-threads (mbork-discussion--section "Threads"))
+         (parent (cond (in-threads (mbork-discussion--ensure-general-section))
                        (context (cdr context))
                        (t (mbork-human-review--choose-parent nil))))
-         (under-threads (equal parent (mbork-discussion--section "Threads")))
+         (under-threads (equal parent (mbork-discussion--general-section)))
          (title (read-string "Question title: "))
          (link (and under-threads
                     (mbork-discussion--read-link (mbork-human-review-file)))))
@@ -197,8 +200,8 @@ Anywhere else, ask which."
 (defun mbork-human-review-ask-here ()
   "From a source buffer, start a TO-CLAUDE thread about point.
 Prompt for where it goes, defaulting to the item whose Scope covers point.
-Under `Threads' it gets a link to point; under an item it inherits the
-item's link."
+In the general discussion it gets a link to point; under an item it
+inherits the item's link."
   (interactive)
   (unless buffer-file-name
     (user-error "Not visiting a file"))
@@ -214,8 +217,7 @@ item's link."
     (with-current-buffer review
       (let* ((parent (mbork-human-review--choose-parent
                       (mbork-human-review--item-covering file line)))
-             (under-threads (equal parent
-                                   (mbork-discussion--section "Threads")))
+             (under-threads (equal parent (mbork-discussion--general-section)))
              (title (read-string "Question title: ")))
         (pop-to-buffer review)
         (mbork-discussion--insert-thread parent title
@@ -675,7 +677,7 @@ Human review (in mbork.local/human-review.org, or a source buffer below it)
   a  ask here: from a source buffer, a question about point; prompts
      where it goes, defaulting to the item covering point
   A  ask in the review file: under the item or test step at point,
-     else Threads (with a link).  C-u: always Threads
+     else General discussion (with a link).  C-u: always there
   c  copy a commit message from * Commit message
   s  in the review file: what still blocks archiving
 ")

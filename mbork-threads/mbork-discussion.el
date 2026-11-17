@@ -74,6 +74,35 @@ strict half.")
    (when (re-search-forward (format "^\\* +%s[ \t]*$" (regexp-quote title)) nil t)
      (copy-marker (line-beginning-position)))))
 
+(defconst mbork-discussion-general-section "General discussion"
+  "The top-level section for threads about a whole file's topic.")
+
+(defconst mbork-discussion-general-section-old-names '("Threads")
+  "Earlier names of `mbork-discussion-general-section', still recognized.")
+
+(defun mbork-discussion--general-section-p (title)
+  "Non-nil when TITLE names the general-discussion section."
+  (member title (cons mbork-discussion-general-section
+                      mbork-discussion-general-section-old-names)))
+
+(defun mbork-discussion--general-section ()
+  "Marker of the general-discussion section, or nil."
+  (seq-some #'mbork-discussion--section
+            (cons mbork-discussion-general-section
+                  mbork-discussion-general-section-old-names)))
+
+(defun mbork-discussion--ensure-general-section ()
+  "Marker of the general-discussion section, inserting it if absent.
+A new one goes right above `* Org setup', or at the end of the buffer."
+  (or (mbork-discussion--general-section)
+      (org-with-wide-buffer
+       (let ((setup (mbork-discussion--section "Org setup")))
+         (goto-char (or setup (point-max)))
+         (unless (bolp) (insert "\n"))
+         (let ((start (point)))
+           (insert "* " mbork-discussion-general-section "\n\n")
+           (copy-marker start))))))
+
 (defun mbork-discussion--thread-p ()
   "Non-nil when the headline at point is a thread."
   (member (org-get-todo-state) mbork-discussion-thread-keywords))

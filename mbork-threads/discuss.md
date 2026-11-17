@@ -18,7 +18,7 @@ draft "into a discussion":
   what the discussion should settle, then the content in sections, one headline
   per step, part or question area.
 - **Your questions** go in as `TO-MBORK` threads under the section they are
-  about; a question about the whole topic goes under `* Threads`.
+  about; a question about the whole topic goes under `* General discussion`.
 - **Lint** it after writing, and after every later write:
 
       emacs --batch -l <skill-dir>/mbork-threads.el \

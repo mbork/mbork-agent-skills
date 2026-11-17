@@ -16,7 +16,8 @@ Threads: the keyword names *whose turn it is*, not who spoke --
 =TO-CLAUDE= waiting on claude, =TO-MBORK= waiting on mbork, =CLOSED=
 settled (mbork agreed, or considered it settled; only he sets it).  Entries:
 =- <who> [<timestamp>] ...=, oldest first, append only.  A thread about one
-change sits under its item; =* Threads= holds what spans the whole change.
+change sits under its item; =* General discussion= holds what spans the
+whole change.
 
 * Commit message
 # Lives here, not only in chat, and is updated whenever the change is -- a
@@ -54,7 +55,7 @@ change sits under its item; =* Threads= holds what spans the whole change.
 # gets skipped.
   - <change>: <why>
 
-* Threads
+* General discussion
 # Only what spans the whole change; per-item questions nest above.
 
 ** TO-CLAUDE <question>

@@ -12,7 +12,8 @@ Threads: the keyword names *whose turn it is*, not who spoke --
 =TO-CLAUDE= waiting on claude, =TO-MBORK= waiting on mbork, =CLOSED=
 settled (mbork agreed, or considered it settled; only he sets it).  Entries:
 =- <who> [<timestamp>] ...=, oldest first, append only.  A thread sits under
-the headline it is about; =* Threads= holds what concerns the whole topic.
+the headline it is about; =* General discussion= holds what concerns the
+whole topic.
 
 * <A section of the content: a step of the plan, a part of the design>
 <The content itself.>
@@ -20,7 +21,7 @@ the headline it is about; =* Threads= holds what concerns the whole topic.
 ** TO-MBORK <a question about this section>
 - claude [YYYY-MM-DD Day HH:MM] <question>
 
-* Threads
+* General discussion
 
 * Org setup
 #+STARTUP: content
