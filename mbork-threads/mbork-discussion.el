@@ -953,6 +953,12 @@ Keys:
             each with its own :if predicate;
   :across   a list of transient suffixes for the menu's `Across files'
             column -- commands that work anywhere in the repository;
+  :next     a function of BACKWARD and the raw prefix ARG that moves to
+            the next (previous) thing to read in the workflow's file --
+            what `mbork-discussion-next' does there;
+  :next-p   a function, called in any buffer, non-nil when :next also
+            applies there although the buffer is not the workflow's file
+            (a source file under review, say);
   :help     text for `mbork-discussion-help'.
 Rebuilds the review menu."
   (setq mbork-discussion-workflows
@@ -983,6 +989,51 @@ Findings go to BUFFER-NAME; with none, echo CLEAR-MESSAGE."
     (if findings
         (mbork-discussion--show-findings buffer-name file findings)
       (message "%s" clear-message))))
+
+;;;; Reading: next and previous
+
+(defun mbork-discussion--next-workflow ()
+  "The workflow whose :next applies in the current buffer, or nil.
+The one whose file this is, else one whose :next-p says it applies here."
+  (or (let ((w (mbork-discussion--workflow)))
+        (and w (plist-get w :next) w))
+      (seq-find (lambda (w)
+                  (and (plist-get w :next)
+                       (plist-get w :next-p)
+                       (funcall (plist-get w :next-p))))
+                mbork-discussion-workflows)))
+
+(defun mbork-discussion--next-p ()
+  "Non-nil where `mbork-discussion-next' has something to do."
+  (or (mbork-discussion-buffer-p) (mbork-discussion--next-workflow)))
+
+(defun mbork-discussion--goto-next (backward arg)
+  "Move to the next (previous, if BACKWARD) thing to read; ARG is the prefix.
+The workflow's own :next where one applies; else, in a discussion file,
+the next TO-MBORK thread."
+  (let ((workflow (mbork-discussion--next-workflow)))
+    (if workflow
+        (funcall (plist-get workflow :next) backward arg)
+      (mbork-discussion--require-buffer)
+      (let ((thread (mbork-discussion--pick (mbork-discussion--threads "TO-MBORK")
+                                            (point) backward)))
+        (if thread
+            (mbork-discussion--open-thread thread)
+          (message "No TO-MBORK threads"))))))
+
+;;;###autoload
+(defun mbork-discussion-next (&optional arg)
+  "Go to the next thing to read: an unread answer (TO-MBORK) and whatever
+else the file's workflow adds, such as a review's next item or finding.
+ARG is passed to the workflow; see its help."
+  (interactive "P")
+  (mbork-discussion--goto-next nil arg))
+
+;;;###autoload
+(defun mbork-discussion-prev (&optional arg)
+  "Like `mbork-discussion-next', backwards."
+  (interactive "P")
+  (mbork-discussion--goto-next t arg))
 
 ;;;; Across files
 
@@ -1077,6 +1128,9 @@ Review -- C-c r.  Columns appear only where they apply.  C-u typed inside
 the menu reaches the command.
 
 Threads (in any discussion file)
+  n  next: the next unread answer (TO-MBORK), or, in a review, what its
+     workflow says (below); \"No TO-MBORK threads\" when there is none
+  p  previous: the same, backwards
   r  reply in the thread at point and flip it to TO-CLAUDE.
      C-u: do not flip
   x  close the thread at point.  Refuses when the last entry is yours,
@@ -1114,10 +1168,12 @@ between them, in registration order."
   (let ((columns
          (append
           `(["Threads"
-             :if mbork-discussion-buffer-p
-             ("r" "reply" mbork-discussion-reply)
-             ("x" "close" mbork-discussion-close-thread)
-             ("g" "ping-pong" mbork-discussion-ping-pong)]
+             :if mbork-discussion--next-p
+             ("n" "next" mbork-discussion-next)
+             ("p" "previous" mbork-discussion-prev)
+             ("r" "reply" mbork-discussion-reply :if mbork-discussion-buffer-p)
+             ("x" "close" mbork-discussion-close-thread :if mbork-discussion-buffer-p)
+             ("g" "ping-pong" mbork-discussion-ping-pong :if mbork-discussion-buffer-p)]
             ["Ask"
              ("q" "ask here" mbork-discussion-ask-here
               :if mbork-discussion--ask-here-p)

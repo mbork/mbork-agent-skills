@@ -392,10 +392,9 @@ not yet accepted), and the share of decided findings that were INVALID."
  :claude-waiting #'mbork-blind-review--claude-waiting
  :across '(("b" "newest blind review" mbork-blind-review-visit-newest
             :if mbork-blind-review--newest))
+ :next (lambda (backward _arg) (mbork-blind-review--goto-next backward))
  :menu '(["Blind review"
           :if mbork-blind-review-buffer-p
-          ("n" "next" mbork-blind-review-next)
-          ("p" "previous" mbork-blind-review-prev)
           ("f" "fix this finding" mbork-blind-review-fix)
           ("k" "accept the fix" mbork-blind-review-accept)
           ("R" "reason" mbork-blind-review-reason)])

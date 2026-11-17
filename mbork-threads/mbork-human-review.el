@@ -783,10 +783,10 @@ of another workflow while a review file exists above it."
  :state #'mbork-human-review--state
  :across '(("v" "human review" mbork-human-review-visit
             :if mbork-human-review--file-exists-p))
+ :next (lambda (backward arg) (mbork-human-review--goto-next arg backward))
+ :next-p #'mbork-human-review--menu-p
  :menu '(["Human review: read"
           :if mbork-human-review--menu-p
-          ("n" "next" mbork-human-review-next)
-          ("p" "previous" mbork-human-review-prev)
           ("d" "done, then next" mbork-human-review-done)]
          ["Human review: ask"
           :if mbork-human-review--menu-p
