@@ -40,8 +40,9 @@ settled (mbork agreed, or considered it settled; only he sets it).  Entries:
    :END:
    [[file:../../<path>::<search string>]]
    As reviewed: [[file:<name>.diff::<search string>]]
-   <problem>.  Fix: <fix>.
-   Recommendation: <FIX | LATER | WONTFIX> -- <why>.
+   - Problem :: <problem>.
+   - Fix :: <fix>.
+   - *Recommendation* :: <FIX | LATER | WONTFIX> -- <why>.
 
 *** TO-MBORK <question claude has about it, if any>
 - claude [YYYY-MM-DD Day HH:MM] <question>

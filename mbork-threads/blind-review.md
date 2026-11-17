@@ -325,7 +325,9 @@ fails, the header says the working tree differs and the `As reviewed:` links are
   link into `<name>.diff`. Both follow the link rules of `threads.md`: search strings that occur
   exactly once (in the diff, a hunk header or an added line usually is). A commit-message
   finding has no links;
-- the problem and the fix in a sentence or two, then `Recommendation:` and its reason.
+- an Org definition list: `- Problem ::` and `- Fix ::`, a sentence or two each, then
+  `- *Recommendation* ::` -- the term in bold, so it stands out -- with its keyword and
+  reason. Lines added later (`Fixed`, `Verified`, `Backlog`, ...) go below the list.
 
 A question you have about a finding is a `TO-MBORK` thread nested under it. `* Dropped`
 lists the dropped findings, one line each with the lens and the reason; `* Counts` is the
