@@ -1,7 +1,7 @@
 # Blind review
 
 Run up to 6 blind reviewers in parallel, each a different lens, then merge their findings
-into one Org file that mbork answers in, through threads (§5-§6).
+into one Org file that mbork answers in, through threads ("Merge", "Write the review file").
 "Blind" = each agent gets only the diff (plus an optional one-line task note);
 no plan, no prior findings, no other agent's output.
 
@@ -14,7 +14,7 @@ live) is in a separate harness file. **Before step 1, read it** (see **Harness**
 the rest of this file does not depend on it.
 
 **Hard rule — private paths are off limits.** Reviewers must neither receive nor read
-anything under a private path (§1). Such paths hold plans and decisions the review exists to
+anything under a private path ("Parse args & resolve the target"). Such paths hold plans and decisions the review exists to
 re-derive independently; a reviewer that reads them rubber-stamps them instead of checking
 them. Never quote, summarize, or paraphrase their contents into a prompt, and never hand over
 a path into them. This is not negotiable, and a task note can add private paths but never
@@ -23,12 +23,12 @@ remove one.
 ## 1. Parse args & resolve the target
 
 `--verify [FILE]` is a different run, in `blind-review-findings.md`. Otherwise
-`--rounds N` (default 1), `--thorough` and `--max-tier <tier>` (§3) may appear
+`--rounds N` (default 1), `--thorough` and `--max-tier <tier>` ("Pick a cost tier") may appear
 anywhere; strip them first. The rest is the target, optionally followed by a short
 task note; keep the note.
 
 **Private paths.** The union of:
-0. `mbork.local`, always: the review files live there (§6), and a reviewer that read an
+0. `mbork.local`, always: the review files live there, and a reviewer that read an
    earlier review would not be blind;
 1. the environment variable `BLIND_REVIEW_PRIVATE_PATHS`: a colon-separated list of
    private paths that holds for every repository on this machine -- names mbork keeps
@@ -87,10 +87,10 @@ Two additions for a working-tree target, which can both apply at once:
   `git diff $G --cached $X` instead of `git diff $G HEAD $X`, and add the untracked files
   as above.
 
-Messages go to their own file, seen by one lens only (§4), so the other lenses stay blind
-to stated intent. If the diff is empty, stop and say so. As a safety net, check the written
-diff for any private path anyway, and strip such hunks before spawning; say so in the
-review file's header if you stripped anything.
+Messages go to their own file, seen by one lens only ("Spawn the reviewers"), so the other
+lenses stay blind to stated intent. If the diff is empty, stop and say so. As a safety net,
+check the written diff for any private path anyway, and strip such hunks before spawning;
+say so in the review file's header if you stripped anything.
 
 ## 2. Classify the change & pick lenses
 
@@ -193,7 +193,7 @@ header.
 ## 4. Spawn the reviewers (one batch, parallel)
 
 One reviewer agent per selected lens, all spawned at once and run in parallel, each on its
-lens's model (§3, Harness). Fresh agents only: a reviewer must not inherit this
+lens's model ("Pick a cost tier", "Harness"). Fresh agents only: a reviewer must not inherit this
 conversation's context. Shared instruction plus the lens:
 
 > You are a blind code reviewer. Read the diff at `$D/blind-review.diff` (and, only if
@@ -203,8 +203,9 @@ conversation's context. Shared instruction plus the lens:
 > Do not run git history commands (`log`, `show`, `blame`, `reflog`) and do not list or
 > read anything else in the diff's directory or other temporary dirs: judge the code as it
 > is, not as its history or commit messages describe it.
-> Focus on **<LENS>** — <paste the lens's full bullet text from §2, verbatim; for the
-> generalist, omit the commit-message sentences when no messages file exists>.
+> Focus on **<LENS>** — <paste the lens's full bullet text from "Classify the change",
+> verbatim; for the generalist, omit the commit-message sentences when no messages file
+> exists>.
 > Report only real issues you are fairly confident about —
 > no praise, no summary. For each: `SEVERITY` (critical/major/minor),
 > `file:line`, one-line problem, one-line fix. If nothing, say "no findings".
@@ -222,7 +223,8 @@ the message text, to any other lens — that is what keeps them blind to stated 
 Message findings use the commit's subject in place of `file:line`.
 
 If `--rounds N > 1`: for the remaining rounds, re-run only the **repeatable lenses** that
-§2 selected: security, correctness, DRY and generalist, minus any that §2 dropped. Style
+"Classify the change" selected: security, correctness, DRY and generalist, minus any it
+dropped. Style
 and tests rarely gain from repetition.
 
 ## 5. Merge
@@ -230,7 +232,7 @@ and tests rarely gain from repetition.
 Merge only after every spawned reviewer, in every round, has reported. Then merge all
 agents and rounds into ONE set of findings:
 - Dedupe overlapping findings; a finding raised by >1 lens/round is higher-confidence.
-- **Severity** is the reviewers', checked against the definitions in §4 when they
+- **Severity** is the reviewers', checked against the definitions in "Spawn the reviewers" when they
   disagree or one looks off; you decide, and the review file shows only your call.
 - Each finding: `file:line`, problem, fix, severity, effort, the two costs of deferring
   it (risk and cost), and a recommendation.
@@ -310,13 +312,13 @@ not to be confused with `--rounds`, the repeats within one run -- then:
   `<name>-run-<k>.raw.txt`; nothing earlier is replaced, and `<name>` stays the first run's;
 - adds a header line for itself: its date, target, base, diff and raw links, lenses and
   options;
-- appends its new findings at the end of `* Findings`, in the order of §5 among
+- appends its new findings at the end of `* Findings`, in the order of "Merge" among
   themselves, numbered on from the highest `CUSTOM_ID` in the file (`f<N>` continues
   across runs and never restarts), each with a `RUN` property; earlier findings keep their
   places, which mbork may already have read;
 - does not repeat a finding an earlier run raised: it updates that finding's `RAISED`
   instead and adds `Raised again in run <k>.` to its body; one already `FIXED`, `ACCEPTED`
-  or rejected comes back only as §5 says for rejected findings, linked to the old one;
+  or rejected comes back only as "Merge" says for rejected findings, linked to the old one;
 - adds its rows to `* Counts`, with the run in a column of its own.
 
 **The header** is a definition list at the very top, so that the run's options are the
@@ -331,7 +333,7 @@ parentheses: the statistics read it.
 fails, the header says the working tree differs and the `As reviewed:` links are reliable.
 <!-- The patch makes the review a record: links into it show the code as reviewed. -->
 
-**Each finding** is a level-2 headline under `* Findings`, in the order of §5:
+**Each finding** is a level-2 headline under `* Findings`, in the order of "Merge":
 - keyword `TODO`; priority `[#A]` critical, `[#B]` major, `[#C]` minor; the headline is the
   problem in a short phrase, at most ~40 characters, so that it reads at a glance and the
   tags keep their distance (the body has room for the detail); tags are the lenses that raised it (`security`, `correctness`, `tests`,

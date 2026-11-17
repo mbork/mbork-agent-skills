@@ -68,7 +68,7 @@ was wrong and what was claimed.
   headline, problem and fix, its working-tree link, the files the `Fixed` line names,
   and this task: "Is this fixed in the current code? Did the fix break anything next
   to it? Answer `fixed`, `partly` or `not fixed`, and one line why." The
-  private-paths rule holds as in `blind-review.md` §4.
+  private-paths rule holds as in `blind-review.md`, "Spawn the reviewers".
 - Wait for all, then record each verdict at the end of its finding's body:
   `Verified <stamp> (<tier>): <verdict> -- <why>`. A `partly` or `not fixed` finding goes
   back to `FIX`: mbork already decided it should be fixed. Then lint the file.
@@ -84,5 +84,5 @@ When mbork asks how useful the lenses are, run
 and show the table it prints: per lens and tier, how many findings ended `ACCEPTED`,
 `WONTFIX`, `INVALID` or `LATER`, or are open (`TODO`, `FIX` or `FIXED`), and the share of
 decided ones that were `INVALID`. A lens whose findings are mostly `INVALID` at one
-tier is a candidate for a higher base tier in `blind-review.md` §3 -- or for dropping,
+tier is a candidate for a higher base tier in `blind-review.md`, "Pick a cost tier", -- or for dropping,
 if it stays noisy there too.
