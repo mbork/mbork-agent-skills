@@ -250,8 +250,9 @@ conversation's context. Shared instruction plus the lens:
 > effects.
 
 Omit the private-paths sentences when there are no private paths. For `--files`, add: "The
-diff adds each file whole: review the files as they are, not a change." The private paths
-you list are those outside the named paths.
+diff adds each file whole: review the files as they are, not a change." List the private
+paths as usual, and when a named path is under one of them, add right after the list:
+"Except the files in the diff: you may read those."
 
 **Generalist only**, and only when a messages file exists: drop the git-history sentence
 and append one line pointing it at `$M/blind-review.messages.txt`. Never mention `$M`, or
