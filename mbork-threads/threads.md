@@ -119,7 +119,9 @@ The keyword names **whose turn it is**, not who spoke:
 - `AGREED` = the user's go-ahead for what your last entry proposed, set
   without an entry of his (`C-c r y`). It waits on you like `TO-CLAUDE`: do the
   work, append what you changed and **which files you touched**, flip to
-  `TO-MBORK`, and let the user close it. An agreement that leaves work for you
+  `TO-MBORK`, and let the user close it. Start that entry with "Agreed by
+  keyword; done:", since the keyword is the only trace of his agreement and
+  your flip erases it. An agreement that leaves work for you
   is always `AGREED` or `TO-CLAUDE`, never `CLOSED`: a `CLOSED` thread must
   never hide an unfinished task.
 - Append only: never edit or delete another participant's entry. Whoever writes
