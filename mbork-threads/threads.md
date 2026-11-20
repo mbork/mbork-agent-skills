@@ -99,11 +99,11 @@ file is for its content, not for boilerplate):
 #+TODO: TO-CLAUDE(c) AGREED(y) TO-MBORK(m) | CLOSED(x)
 ```
 
-Only the thread sequence is shared. Each workflow declares its own item
-sequence on a line above it (the human review `TODO | DONE` for its reading
-order, the blind review one for its findings); a plain discussion adds one only
-when its content is a checklist. Every sequence must have its own line, or the
-other sequence's keywords stop being keywords. `#+STARTUP: content` opens the file, and lands every revert, on
+Only the thread sequence is shared. A file whose content has items of its own
+-- the human review's reading order, the blind review's findings -- declares
+their keywords on another `#+TODO:` line above it (the template has it). Every
+sequence must have its own line, or the other sequence's keywords stop being
+keywords. `#+STARTUP: content` opens the file, and lands every revert, on
 headlines only — which matters because the user reverts the file often while
 you write to it.
 
