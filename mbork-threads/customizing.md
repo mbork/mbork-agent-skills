@@ -47,22 +47,8 @@ rewriting both:
   that copies `/ping-pong <file>`, visiting reviews. `C-c r ?` and
   `mbork-threads.el` describe them; each workflow registers its own
   columns in `mbork-discussion-workflows`.
-- **The batch commands the agent runs**, as `emacs --batch -l
-  <skill-dir>/mbork-threads.el -f <command> <args>`. A rewrite must
-  keep their output and exit codes (0 clean, 1 errors or something
-  waiting, 2 the file has unsaved changes in an editor), since the
-  prose relies on them:
-  - `mbork-discussion-lint-batch`, `mbork-discussion-state-batch`,
-    `mbork-discussion-live-batch`, `mbork-discussion-format-batch`;
-  - `mbork-human-review-lint-batch`, `mbork-human-review-state-batch`,
-    `mbork-human-review-untouched-batch`,
-    `mbork-human-review-archive-names-batch`;
-  - `mbork-blind-review-lint-batch`, `mbork-blind-review-state-batch`,
-    `mbork-blind-review-rejected-batch`,
-    `mbork-blind-review-stats-batch`.
-
-  Their docstrings say exactly what each checks or changes. Every
-  place that calls them: `rg -n 'emacs --batch'` in this directory.
+- **The batch commands the agent runs**: see "The batch commands"
+  below.
 - **The lock-file rule** (`threads.md`) checks for Emacs's lock files
   (`.#<file>`) and autosave files (`#<file>#`); another editor marks
   unsaved changes differently, and both the rule and
@@ -71,6 +57,36 @@ rewriting both:
   properties and links are what both sides read. An editor without Org
   support needs at least the `#+TODO:` keywords and `file:` links with
   search strings.
+
+### The batch commands
+
+The agent runs them as `emacs --batch -l <skill-dir>/mbork-threads.el
+-f <command> <args>`; every place that does: `rg -n 'emacs --batch'`
+in this directory. A rewrite must keep their arguments, output and
+exit codes, since the prose relies on them; their docstrings, and the
+rules in the `.md` files the checks enforce, are the full spec.
+
+**Shared conventions.** A finding is one line on stdout,
+`<file>:<line>: <severity>: <message>`, severity `error`, `warning` or
+`info`; with no findings, the command prints its clear message
+instead. A command marked "locked: 2" below first checks the file for
+unsaved changes in an editor (the lock-file rule) and, if it has any,
+prints `<file>: <message>`, checks nothing and exits 2.
+
+| Command | Argument | Does | Clear message | Exit |
+|---------|----------|------|---------------|------|
+| `mbork-discussion-lint-batch` | file | Lints any discussion file: sections, `#+TODO:` setup, entries (shape, blank lines, stamps, indentation), links (each search string matches exactly once), tag alignment | `Lint: clean` | 1 on an error, else 0; locked: 2 |
+| `mbork-discussion-state-batch` | file | Lists unsettled threads: those in `TO-CLAUDE` or `AGREED`, and those whose last entry is the user's, whatever their keyword | `Threads: all settled` | 1 on any, else 0; locked: 2 |
+| `mbork-discussion-live-batch` | dir | The same over every discussion file under the dir, plus whatever each file's workflow says waits on the agent; files with unsaved changes are skipped and named | `Threads: all settled` | 1 on any, else 0 |
+| `mbork-discussion-format-batch` | file | Changes the file in place, only as its docstring lists (today: aligns headline tags); prints how many headlines changed | -- | 0; locked: 2 |
+| `mbork-human-review-lint-batch` | file | The shared lint plus the human review's sections, items, `Scope:` lines and coverage of the diff | `Lint: clean` | 1 on an error, else 0; locked: 2 |
+| `mbork-human-review-state-batch` | file | Lists what blocks archiving | `Clear to archive` | 1 on any, else 0; locked: 2 |
+| `mbork-human-review-untouched-batch` | file | Lists every sign that the user worked on the file: an item or step out of `TODO`, an entry of his, a thread out of `TO-MBORK` | `Untouched` | 0 untouched, else 1; locked: 2 |
+| `mbork-human-review-archive-names-batch` | dir [`--apply`] | Checks that archive names carry their commit's current time and a reachable hash, tracing rewritten commits; with `--apply`, renames the file and its `RCS/<name>,v`, all or nothing | `Archive names: all current` | 1 on any finding (with `--apply`: anything left unresolved), else 0 |
+| `mbork-blind-review-lint-batch` | file | The shared lint plus `Findings` and `Counts` sections and each finding's shape (`FILED` needs a `Backlog` line) | `Lint: clean` | 1 on an error, else 0; locked: 2 |
+| `mbork-blind-review-state-batch` | file | Lists unsettled threads and findings undecided, to fix, or to accept | `Settled` | 1 on any, else 0; locked: 2 |
+| `mbork-blind-review-rejected-batch` | dir | One line per `WONTFIX`, `INVALID`, `LATER` or `FILED` finding in every review: file, line, keyword, headline, first link, `REASON` | -- | 0 |
+| `mbork-blind-review-stats-batch` | dir | An Org table per lens and tier: fixed (`ACCEPTED`), wontfix, invalid, later, undecided, share of decided findings that were `INVALID` | -- | 0 |
 
 ## Another harness or agent
 
