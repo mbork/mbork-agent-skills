@@ -34,8 +34,14 @@ in double quotes. So a task note goes *before* `--files`:
 
     /blind-review a throw-away import script --files bin/import.js "mbork.local/old notes/plan.org"
 
-A path may be a file, a directory (all its files, recursively, without `RCS/` and `*~`) or
-a glob, which you expand. Binary files are skipped; say so in the header.
+A path may be a file, a directory or a glob, which you expand. A directory means its files,
+recursively, except git-ignored ones -- untracked files included:
+`git ls-files -z --cached --others --exclude-standard -- <dir>`. A glob expands the same
+way, to files only. A file named directly is always reviewed, even if git ignores it. Stop
+and ask mbork to list the files instead when a named directory or a glob's directory is
+git-ignored itself (`git check-ignore -q <dir>` succeeds; anything under `mbork.local/`,
+for one) or outside a Git repository: there is no telling which of its files he means.
+Binary files are skipped; say so in the header.
 
 **Private paths.** The union of:
 0. `mbork.local`, always: the review files live there, and a reviewer that read an
