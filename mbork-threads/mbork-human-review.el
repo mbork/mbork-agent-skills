@@ -1,4 +1,4 @@
-;;; mbork-human-review.el --- Commands for mbork.local/human-review.org  -*- lexical-binding: t; -*-
+;;; mbork-human-review.el --- The human-review workflow  -*- lexical-binding: t; -*-
 
 ;;; Commentary:
 
@@ -36,10 +36,15 @@ A longer one is still copied, with a ding and a warning.  nil: no check."
 
 ;;;; Locating things
 
+(defconst mbork-human-review-live-name "human-review.org"
+  "The live review file's name, in the directory of the archived ones.")
+
 (defun mbork-human-review--relative-file ()
-  "The live review file, relative to the repository root."
+  "The live review file, relative to the repository root.
+It sits among the archives, so that archiving it is a rename in place,
+which changes none of its relative links."
   (concat (file-name-as-directory mbork-discussion-private-dir)
-          "human-review.org"))
+          "human-reviews/" mbork-human-review-live-name))
 
 (defun mbork-human-review-file ()
   "Absolute path of the live review file, found from `default-directory'."
@@ -340,7 +345,8 @@ In the review file, it is the one at point; in a source buffer, see
 
 (defun mbork-human-review--collect (file check)
   "Run CHECK in a buffer visiting FILE; return its findings, sorted by line."
-  (when (string-match-p "/human-reviews/" (expand-file-name file))
+  (when (and (string-match-p "/human-reviews/" (expand-file-name file))
+             (not (equal (file-name-nondirectory file) mbork-human-review-live-name)))
     (user-error "%s is an archived review, a record: not checked" file))
   (mbork-discussion--collect file check))
 
@@ -548,9 +554,10 @@ untouched, 1 otherwise."
 ;;;; Archive names
 
 (defconst mbork-human-review-archive-name-re
-  (concat "\\`\\([0-9]\\{4\\}-[0-9][0-9]-[0-9][0-9]-[0-9]\\{4\\}\\)"
+  (concat "\\`\\(?:human-review-\\)?\\([0-9]\\{4\\}-[0-9][0-9]-[0-9][0-9]-[0-9]\\{4\\}\\)"
           "-\\([0-9a-f]\\{7,\\}\\)-\\(.+\\)\\.org\\'")
-  "An archive's file name: the commit's time, its short hash, a slug.
+  "An archive's file name: human-review-, the commit's time, short hash, slug.
+Older archives lack the prefix, and are still recognized.
 The slug may end in --2, --3, ... for a second, third review of one
 commit; a slug proper never holds two dashes in a row.")
 
@@ -627,7 +634,7 @@ subject match is (nil . \"subject, ambiguous\")."
 
 (defun mbork-human-review--archive-name (commit slug)
   "The archive name for COMMIT with SLUG."
-  (format "%s-%s-%s.org" (mbork-human-review--commit-time commit)
+  (format "human-review-%s-%s-%s.org" (mbork-human-review--commit-time commit)
           (substring commit 0 7) slug))
 
 ;; A finding about an archive name is (SEVERITY MESSAGE), or, when the
@@ -638,7 +645,7 @@ subject match is (nil . \"subject, ambiguous\")."
   "Findings about archive NAME; see above for their shape.
 Run with `default-directory' inside the repository."
   (if (not (string-match mbork-human-review-archive-name-re name))
-      (list (list 'error "not <YYYY-MM-DD-HHMM>-<hash>-<slug>.org"))
+      (list (list 'error "not human-review-<YYYY-MM-DD-HHMM>-<hash>-<slug>.org"))
     (let ((time (match-string 1 name))
           (hash (match-string 2 name))
           (slug (match-string 3 name))
@@ -732,7 +739,8 @@ anything is left unresolved."
          (any-finding nil)
          (any-left nil))
     (when do-apply (pop command-line-args-left))
-    (dolist (name (directory-files dir nil "\\.org\\'"))
+    (dolist (name (remove mbork-human-review-live-name
+                          (directory-files dir nil "\\.org\\'")))
       (pcase-dolist (`(,severity ,message ,new-name ,note)
                      (mbork-human-review--check-archive-name name))
         (setq any-finding t)
@@ -822,7 +830,7 @@ of another workflow while a review file exists above it."
           ("A" "ask (in review)" mbork-human-review-ask)
           ("c" "commit message" mbork-human-review-copy-commit-message)])
  :help "\
-Human review (in mbork.local/human-review.org, or a source buffer below it)
+Human review (in mbork.local/human-reviews/human-review.org, or a source buffer below it)
   n  next: unread answer (TO-MBORK) first, else next TODO item, whose
      link opens in the other window, else (once every item is DONE)
      next TODO test step.  C-u: items and steps only; C-u C-u: threads

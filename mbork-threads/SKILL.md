@@ -11,8 +11,9 @@ description: >
   a design note, a draft, open questions (mbork.local/discussions/).  In a
   repo that opts in to the human-review workflow (its CLAUDE.local.md says
   so, or mbork does during the session), also when presenting a commit's
-  worth of work for review, bringing mbork.local/human-review.org up to date
-  (reading order, commit message, test plan), or archiving it.  Also for blind
+  worth of work for review, bringing
+  mbork.local/human-reviews/human-review.org up to date (reading order,
+  commit message, test plan), or archiving it.  Also for blind
   reviews: running one when mbork asks (/blind-review), and everything after
   it -- findings in FIX to fix, REASON, settling a review in
   mbork.local/blind-reviews/, verifying fixes, statistics on the lenses.
@@ -40,8 +41,8 @@ commands use it to find the Elisp.
   `mbork.local/discussions/`: starting one, content vs threads, settling. Read
   it with `threads.md` when starting or continuing such a discussion.
 - **`human-review.md`** -- mbork reviewing claude's work before committing it,
-  through `mbork.local/human-review.org`: writing the file, keeping it up to
-  date, its checks. **Opt-in per repo**; the file says how a repo opts in.
+  through `mbork.local/human-reviews/human-review.org`: writing the file,
+  keeping it up to date, its checks. **Opt-in per repo**; the file says how a repo opts in.
 - **`human-review-archive.md`** -- archiving a review once its commit lands,
   and keeping archive names in step with rewritten commits.
 - **`blind-review.md`** -- running a blind review: parallel reviewer agents,

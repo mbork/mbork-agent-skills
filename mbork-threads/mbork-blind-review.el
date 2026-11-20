@@ -300,7 +300,7 @@ One per line on stdout, or \"Settled\"; exit 1 when anything is open."
 
 (defun mbork-blind-review--files (dir)
   "The review files in DIR, oldest first."
-  (directory-files dir t "\\`[0-9].*[0-9a-z]\\.org\\'"))
+  (directory-files dir t "\\`\\(?:blind-review-\\)?[0-9].*[0-9a-z]\\.org\\'"))
 
 (defun mbork-blind-review--reason (finding)
   "Why FINDING was decided as it was: its REASON property, or nil."

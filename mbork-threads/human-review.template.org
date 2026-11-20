@@ -1,8 +1,8 @@
 #+TITLE: Review: <what>
 
-# Template for mbork.local/human-review.org.  Copy, fill the angle brackets,
-# delete these comment lines.  human-review.org is not versioned until its
-# commit lands and it moves to mbork.local/human-reviews/ as a record.
+# Template for mbork.local/human-reviews/human-review.org.  Copy, fill the
+# angle brackets, delete these comment lines.  human-review.org is not
+# versioned until its commit lands and it is renamed, in place, as a record.
 
 Working tree against ~<base commit>~, to be <committed | amended into ~<subject>~>.
 <Or, reviewing existing commits: Target: ~<A>..<B>~ (or ~<commit>~); no * Commit message.>
@@ -41,7 +41,7 @@ whole change.
 # on TO SQUARE. No unique name -> a unique comment line (REM ...), or a line
 # number. Right beats pretty.
 ** TODO <item>
-   [[file:../<path>::<search string>]]
+   [[file:../../<path>::<search string>]]
    Scope: <what the hunks cover -- ALWAYS with a working-tree line range, names
    or not: ~SQUARE~ (124-162); several disjoint spans get several ranges. A
    name alone never says how much; a range alone rots. Together they self-check:
@@ -62,7 +62,7 @@ whole change.
 # Only what spans the whole change; per-item questions nest above.
 
 ** TO-CLAUDE <question>
-   [[file:../<path>::<search string>]]
+   [[file:../../<path>::<search string>]]
 - mbork [YYYY-MM-DD Day HH:MM] <question>
 
 * Checks

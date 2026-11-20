@@ -24,8 +24,8 @@
 ;;   message to Claude Code, which runs slash commands only there.
 ;;   C-c r w lists the threads waiting on you in every file.
 ;;
-;; - A human review (mbork.local/human-review.org): C-c r v visits it
-;;   from anywhere in the repository; C-c r n opens the next unread item
+;; - A human review (mbork.local/human-reviews/human-review.org): C-c r v
+;;   visits it from anywhere in the repository; C-c r n opens the next unread item
 ;;   with its code in the other window, C-c r d marks it read and opens
 ;;   the next; stage what you have read in Magit; C-c r a asks about the
 ;;   code at point; C-c r c copies the commit message.

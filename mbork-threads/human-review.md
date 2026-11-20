@@ -6,7 +6,8 @@ mbork saying so during the session. Without that, present commits the usual way
 and write no `human-review.org`.
 
 mbork reviews claude's work before committing it, staging reviewed hunks in
-Magit, and talks to claude through threads in `mbork.local/human-review.org`.
+Magit, and talks to claude through threads in
+`mbork.local/human-reviews/human-review.org`.
 The threads follow this skill's thread rules (`threads.md`); this file adds
 what is specific to reviewing a commit. Archiving a finished review is in
 `human-review-archive.md`. The same file also serves mbork reviewing commits
@@ -27,8 +28,8 @@ reading order and a scratchpad, never a second record.
   files you touched**, so he can unstage and re-read them. An edit to an
   already-staged region silently marks unreviewed code as reviewed.
 - **The lock-file rule of `threads.md` applies:** check
-  `ls -a mbork.local/ | rg '^\.?#'` before every read and every edit of
-  `human-review.org`.
+  `ls -a mbork.local/human-reviews/ | rg '^\.?#'` before every read and every
+  edit of `human-review.org`.
 
 ## Writing the review file
 
@@ -36,11 +37,14 @@ Present **one commit's worth at a time**: when the work splits into several
 commits, bring the file up to date for the first and stop until mbork has
 committed it, unless he asks for all of them in one go.
 
-When presenting a commit's worth of work, write `mbork.local/human-review.org`.
-**If the file already exists, stop and ask:** an earlier review is unfinished
-or was never archived, and overwriting it destroys threads and progress that
-live nowhere else. Otherwise copy this skill's template with
-`cp --no-clobber <skill-dir>/human-review.template.org mbork.local/human-review.org`
+When presenting a commit's worth of work, write
+`mbork.local/human-reviews/human-review.org`, next to the archives of earlier
+reviews, so that archiving it is a rename and its links never change. **If the
+file already exists, stop and ask:** an earlier review is unfinished or was
+never archived, and overwriting it destroys threads and progress that live
+nowhere else. Otherwise create the directory if needed and copy this skill's
+template with
+`cp --no-clobber <skill-dir>/human-review.template.org mbork.local/human-reviews/human-review.org`
 and fill it in place -- never retype it, which drops sections; the lint reports
 a missing one.
 
@@ -110,7 +114,7 @@ item's link:
 
 ```org
 ** TODO ~evict~
-   [[file:../src/cache.js::function evict]]
+   [[file:../../src/cache.js::function evict]]
    Scope: ~evict~ (24-41)
    Eviction drops the oldest entry, not the least recently used one.
 
@@ -126,7 +130,7 @@ scattering them; the Elisp offers each place when mbork asks a question.
 
 **Link a change that comes from a blind-review finding to the finding**, on its
 own line in the item or `Changed since` entry: `From blind review:
-[[file:blind-reviews/<name>.org::#f3]]` -- by `CUSTOM_ID`, which never changes,
+[[file:../blind-reviews/<name>.org::#f3]]` -- by `CUSTOM_ID`, which never changes,
 and which the lint checks.
 
 ## Keeping the file up to date
@@ -190,7 +194,7 @@ the same file. Then:
 `human-review.org` and before reporting:
 
     emacs --batch -l <skill-dir>/mbork-threads.el \
-          -f mbork-human-review-lint-batch mbork.local/human-review.org
+          -f mbork-human-review-lint-batch mbork.local/human-reviews/human-review.org
 
 It includes the checks of `threads.md`. Exit 1 means errors: fix every one in
 your own entries, links and `Scope:` lines; an error in one of mbork's entries
@@ -205,7 +209,7 @@ that the file needs bringing up to date.
 reading-order items and test steps still in `TODO`:
 
     emacs --batch -l <skill-dir>/mbork-threads.el \
-          -f mbork-human-review-state-batch mbork.local/human-review.org
+          -f mbork-human-review-state-batch mbork.local/human-reviews/human-review.org
 
 Before presenting the next commit, report any thread still in `TO-CLAUDE` or
 `AGREED`.

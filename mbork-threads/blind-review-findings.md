@@ -41,9 +41,9 @@ a record, not a backlog: nobody re-reads it looking for open work.
 
 **In a repo that uses the human-review workflow**, a fix is a change like any
 other: once a commit's worth of findings is fixed, bring
-`mbork.local/human-review.org` up to date (`human-review.md`, "Keeping the file
-up to date") -- reading order, commit message, checks -- and link each change to
-its finding (`From blind review:`).
+`mbork.local/human-reviews/human-review.org` up to date (`human-review.md`,
+"Keeping the file up to date") -- reading order, commit message, checks -- and
+link each change to its finding (`From blind review:`).
 
 ## Settling
 

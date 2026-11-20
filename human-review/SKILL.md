@@ -1,7 +1,7 @@
 ---
 name: human-review
 description: >
-  Write mbork.local/human-review.org for the current change, or bring it up to
+  Write mbork.local/human-reviews/human-review.org for the current change, or bring it up to
   date: reading order, Scope lines, commit message, test plan, checks.  A
   launcher for the mbork-threads skill.  Use on /human-review.
 argument-hint: "[what to focus on]"
@@ -17,7 +17,7 @@ one. Read `../mbork-threads/SKILL.md` relative to this skill's directory, then
 
 The command itself enables the human-review workflow for this session. Then:
 
-- if `mbork.local/human-review.org` does not exist, write it for the current
+- if `mbork.local/human-reviews/human-review.org` does not exist, write it for the current
   change ("Writing the review file");
 - if it exists, bring it up to date ("Keeping the file up to date"), every step
   of the list, in order.

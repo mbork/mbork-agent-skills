@@ -1,8 +1,8 @@
 # Archiving a human review
 
-When the reviewed commit lands, `mbork.local/human-review.org` becomes a record:
-its threads hold reasoning a commit message cannot carry (why a cache evicts
-its oldest entry, why a parser rejects rather than guesses). Records are kept
+When the reviewed commit lands, `mbork.local/human-reviews/human-review.org`
+becomes a record: its threads hold reasoning a commit message cannot carry (why
+a cache evicts its oldest entry, why a parser rejects rather than guesses). Records are kept
 and checked in to RCS with `<skill-dir>/rcs-ci '<file>' '<message>'`; never
 delete one. The rest of the workflow is in `human-review.md`.
 
@@ -14,13 +14,13 @@ needs its hash.
 
 **NEVER archive with anything outstanding**: a thread in `TO-CLAUDE` or
 `AGREED`, a thread whose last entry is mbork's whatever its keyword says, or a
-reading-order item or test step still in `TODO`. Check mechanically, never from memory of the
-session -- the last-entry test in particular: a question of mbork's left on
+reading-order item or test step still in `TODO`. Check mechanically, never from
+memory of the session -- the last-entry test in particular: a question of mbork's left on
 `TO-MBORK` is exactly the state slip a search by keyword misses, and archiving
 would bury it in a file nobody re-reads:
 
     emacs --batch -l <skill-dir>/mbork-threads.el \
-          -f mbork-human-review-state-batch mbork.local/human-review.org
+          -f mbork-human-review-state-batch mbork.local/human-reviews/human-review.org
 
 Archive only on exit 0 ("Clear to archive"); otherwise say what is outstanding
 and archive nothing -- with one exception.
@@ -29,7 +29,7 @@ and archive nothing -- with one exception.
 change elsewhere, and the commit says he accepts it. Check both mechanically:
 
     emacs --batch -l <skill-dir>/mbork-threads.el \
-          -f mbork-human-review-untouched-batch mbork.local/human-review.org
+          -f mbork-human-review-untouched-batch mbork.local/human-reviews/human-review.org
 
 exits 0 ("Untouched") when every item and step is still `TODO`, no entry is
 his, and every thread is still `TO-MBORK`; and the commit must hold the whole
@@ -39,9 +39,9 @@ he has partly worked on still blocks.
 
 ## How
 
-1. Move the file to
-   `mbork.local/human-reviews/<YYYY-MM-DD>-<HHMM>-<short-hash>-<subject-slug>.org`.
-   The date and time are the commit's committer time in local time -- never the
+1. Rename the file in place, in `mbork.local/human-reviews/`, to
+   `human-review-<YYYY-MM-DD>-<HHMM>-<short-hash>-<subject-slug>.org`. It stays
+   in its directory, so no relative link in it changes. The date and time are the commit's committer time in local time -- never the
    archiving time or the file's mtime -- so they can be rebuilt from the hash
    next to them, and they sort the archive in history order even with several
    reviews a day:
@@ -61,9 +61,7 @@ he has partly worked on still blocks.
    never holds two dashes in a row, so the suffix cannot be mistaken for part
    of it, and the checks below keep it through renames.
 2. Add a header line naming the commit and saying the threads are settled.
-3. Links to blind-review findings move one level down: make
-   `blind-reviews/...` into `../blind-reviews/...`.
-4. Check it in: `<skill-dir>/rcs-ci '<archive>' '<message naming the commit>'`.
+3. Check it in: `<skill-dir>/rcs-ci '<archive>' '<message naming the commit>'`.
 
 ## Names follow their commits
 

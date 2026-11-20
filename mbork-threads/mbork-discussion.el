@@ -341,11 +341,12 @@ wrong."
 
 (defun mbork-discussion--read-link (discussion-file)
   "Prompt for a file and a unique search string; return a link or nil.
-The link is relative to DISCUSSION-FILE, and the prompt starts in the
-directory above it."
-  (let* ((root (file-name-directory
-                (directory-file-name
-                 (file-name-directory discussion-file))))
+The link is relative to DISCUSSION-FILE, and the prompt starts at the root
+of its repository (outside one, in the directory above it)."
+  (let* ((root (or (locate-dominating-file discussion-file ".git")
+                   (file-name-directory
+                    (directory-file-name
+                     (file-name-directory discussion-file)))))
          (file (read-file-name "Link to file (none: RET): " root "")))
     (unless (or (string-empty-p file) (file-directory-p file))
       (let (search done)
@@ -1172,7 +1173,7 @@ Ask
 Across files (anywhere in a repository with a private directory)
   w  an agenda of the TO-MBORK threads in every discussion file of the
      repo.  C-u: the ones waiting on claude (TO-CLAUDE, AGREED)
-  v  visit mbork.local/human-review.org, when it exists
+  v  visit mbork.local/human-reviews/human-review.org, when it exists
   b  visit the newest blind review, when there is one
 
 Check (in any discussion file, with its workflow's checks)

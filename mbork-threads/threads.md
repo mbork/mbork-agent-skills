@@ -24,7 +24,7 @@ the line below, and appended entries:
 
 ```org
 ** TO-CLAUDE why evict the oldest entry?
-   [[file:../src/cache.js::function evict]]
+   [[file:../../src/cache.js::function evict]]
 - mbork [2026-09-19 Fri 11:02] Why not evict the least recently used one?
 
 - claude [2026-09-19 Fri 11:15] No entry is read twice here, so the oldest and
