@@ -80,7 +80,7 @@ which changes none of its relative links."
   "Where point is: (item . MARKER), (step . MARKER), (threads . MARKER),
 (checks . MARKER) or nil.
 An item is a level-2 headline under `Reading order', a step one under
-`Test plan', and point anywhere in its subtree, nested threads included,
+`Test plan', and point anywhere in its subtree, threads included,
 counts as being in it.  `threads' is the general-discussion section,
 `checks' the `Checks' section."
   (save-excursion
@@ -209,15 +209,17 @@ or nil for the general discussion.  Steps are numbered T1, T2, ..."
 ;;;###autoload
 (defun mbork-human-review-ask (&optional in-threads)
   "Start a TO-CLAUDE thread where point is, prompting for its title.
-Inside a reading-order item, a test-plan step or `Checks', nest it
-there.  In the general-discussion section, or with prefix argument
-IN-THREADS, put it there (inserting the section if needed) with a
-prompted link.  Anywhere else, ask which."
+Inside a reading-order item, a test-plan step or `Checks', put it
+there; under any other headline, under that headline.  In the
+general-discussion section, or with prefix argument IN-THREADS, put it
+there (inserting the section if needed) with a prompted link.  Before
+the first headline, ask where."
   (interactive "P")
   (mbork-human-review--require-review-buffer)
   (let* ((context (mbork-human-review--context))
          (parent (cond (in-threads (mbork-discussion--ensure-general-section))
                        (context (cdr context))
+                       ((ignore-errors (mbork-discussion--ask-parent)))
                        (t (mbork-human-review--choose-parent nil))))
          (under-threads (equal parent (mbork-discussion--general-section)))
          (title (read-string "Question title: "))

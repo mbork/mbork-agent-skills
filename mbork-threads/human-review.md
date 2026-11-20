@@ -108,9 +108,10 @@ instead of silently reading the wrong lines. Line numbers are those of the
 
 ### Threads in the review file
 
-**A question about one specific change belongs under its reading-order item**,
-nested as a level-3 thread, so it sits where mbork met it and inherits the
-item's link:
+A thread may go under any headline of the file (`threads.md`): under
+what it is about. **A question about one specific change belongs under its
+reading-order item**, as a level-3 thread, so it sits where mbork met it and
+inherits the item's link:
 
 ```org
 ** TODO ~evict~
@@ -122,11 +123,12 @@ item's link:
 - mbork [2026-09-19 Fri 11:40] ...
 ```
 
-Threads go in three more places: under a test-plan step (about that step),
-directly under `* Checks` (about a check or its result; there are no items
-there), and under `* General discussion` (about the whole change). Questions in
-all of them are found by the same keyword search, so nothing is lost by
-scattering them; the Elisp offers each place when mbork asks a question.
+Likewise a question about a test-plan step goes under that step, one
+about a check under `* Checks`, one about the commit message under
+`* Commit message`, and one about the whole change under
+`* General discussion`. Questions anywhere are found by the same keyword
+search, so nothing is lost by scattering them; when mbork asks a question,
+the Elisp puts it under the headline at point.
 
 **Link a change that comes from a blind-review finding to the finding**, on its
 own line in the item or `Changed since` entry: `From blind review:

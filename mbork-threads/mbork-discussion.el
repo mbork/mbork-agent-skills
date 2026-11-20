@@ -125,7 +125,7 @@ A new one goes right above `* Org setup', or at the end of the buffer."
 (defun mbork-discussion--body-end ()
   "End of the current headline's own body: before its first child headline.
 This is where an entry goes -- not `org-end-of-subtree', which would put it
-after any nested thread."
+after any thread under the headline."
   (save-excursion
     (org-back-to-heading t)
     (let ((limit (save-excursion (org-end-of-subtree t t) (point))))

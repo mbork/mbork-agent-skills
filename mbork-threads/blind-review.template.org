@@ -32,7 +32,8 @@ Threads: the keyword names *whose turn it is*, not who spoke --
 =TO-CLAUDE= waiting on claude, =AGREED= mbork's go-ahead for claude's
 proposal (claude does it, then hands back), =TO-MBORK= waiting on mbork,
 =CLOSED= settled (mbork agreed, or considered it settled; only he sets it).  Entries:
-=- <who> [<timestamp>] ...=, oldest first, append only.
+=- <who> [<timestamp>] ...=, oldest first, append only.  A thread sits under
+the headline it is about.
 
 * Findings
 # Sorted in recommended order, not by severity alone; see the skill.

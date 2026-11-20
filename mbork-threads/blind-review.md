@@ -360,7 +360,8 @@ fails, the header says the working tree differs and the `As reviewed:` links are
   `- *Recommendation* ::` -- the term in bold, so it stands out -- with its keyword and
   reason. Lines added later (`Fixed`, `Verified`, `Backlog`, ...) go below the list.
 
-A question you have about a finding is a `TO-MBORK` thread nested under it. `* Dropped`
+A question you have is a `TO-MBORK` thread under what it is about -- a finding, or any other
+headline (`threads.md`). `* Dropped`
 lists the dropped findings, one line each with the lens and the reason; `* Counts` is the
 per-lens table, the one table in the file.
 

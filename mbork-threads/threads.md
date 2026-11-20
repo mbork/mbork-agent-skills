@@ -33,6 +33,9 @@ the line below, and appended entries:
 - mbork [2026-09-19 Fri 11:40] What about the warm-up phase?
 ```
 
+A thread may sit under any headline that is not a thread, at any level:
+put it under what it is about. Threads never go inside threads.
+
 Questions are threads in the file -- not long chat prompts, and not comments
 in the source (answering those would mean editing a file the user may be
 staging).
@@ -52,11 +55,9 @@ An entry that is the first of its thread sits directly under the headline (or
 its link line) with no blank line at all; that is correct and not an exception
 to the above.
 
-**Never indent an entry.** The dash goes in column 0 regardless of the heading's
-level, with continuation lines at two spaces — no indentation that lines the
-text up under a `**` or `***` headline, and none inside a nested thread either
-(a *nested thread* is one whose headline sits under a headline that is not a
-thread -- a reading-order item, a finding -- one level deeper). This is
+**Never indent an entry.** The dash goes in column 0 whatever the level of
+the thread's headline, with continuation lines at two spaces -- no
+indentation that lines the text up under a `**` or `***` headline. This is
 absolute: every part of the dialog starts at column 0.
 
 The blank lines cannot be ensured by care, so the lint checks them. Appending
