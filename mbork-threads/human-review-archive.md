@@ -86,7 +86,9 @@ directory. For every archive with a proposed name it moves the `.org` *and*
 its `RCS/<name>,v`, and adds a dated `Renamed` line above the first headline,
 naming the new commit and saying the old one below is the commit as reviewed.
 It refuses to rename onto an existing name (give one of the two a suffix, as
-above) and leaves alone what it cannot resolve. Then, by hand:
+above), leaves alone what it cannot resolve, and undoes a rename that fails
+halfway, so an archive never ends up apart from its RCS file; each failure is
+reported, the other archives are still renamed, and it exits 1. Then, by hand:
 
 - Update references to the old *file name* elsewhere in `mbork.local/` (`rg`
   for it), but leave mentions of the old *hash* that record history ("landed as

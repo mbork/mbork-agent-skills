@@ -685,19 +685,28 @@ Run with `default-directory' inside the repository."
 
 (defun mbork-human-review--rename-archive (dir name new-name note)
   "Rename archive NAME in DIR to NEW-NAME, with its RCS file, adding NOTE.
-Return a line describing what was done, or signal an error when NEW-NAME
-is taken."
+Return a line describing what was done.  Signal an error when NEW-NAME
+is taken, or when a move fails; then nothing is left moved."
   (let ((old (expand-file-name name dir))
         (new (expand-file-name new-name dir))
         (old-rcs (expand-file-name (concat "RCS/" name ",v") dir))
         (new-rcs (expand-file-name (concat "RCS/" new-name ",v") dir)))
     (when (or (file-exists-p new) (file-exists-p new-rcs))
-      (error "%s exists: give one of the two archives a suffix (-2, -3, ...)"
+      (error "%s exists: give one of the two archives a suffix (--2, --3, ...)"
              new-name))
+    ;; All or nothing: a failure after the first move undoes it, so an
+    ;; archive is never left apart from its RCS file.
     (rename-file old new)
-    (when (file-exists-p old-rcs)
-      (rename-file old-rcs new-rcs))
-    (mbork-human-review--add-header-line new note)
+    (condition-case err
+        (progn
+          (when (file-exists-p old-rcs)
+            (rename-file old-rcs new-rcs))
+          (mbork-human-review--add-header-line new note))
+      (error
+       (when (file-exists-p new-rcs)
+         (rename-file new-rcs old-rcs))
+       (rename-file new old)
+       (signal (car err) (cdr err))))
     (format "%s: renamed to %s; check it in, and update references to its old name"
             name new-name)))
 
