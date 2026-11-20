@@ -49,6 +49,8 @@ commands use it to find the Elisp.
   `blind-review.template.org`.
 - **`blind-review-findings.md`** -- what follows a blind review: fixing `FIX`
   findings, `REASON`, settling the file, `--verify`, lens statistics.
+- **`customizing.md`** -- adapting these skills to another user, code
+  editor, or harness or agent. Read it only when asked to.
 
 ## The Elisp
 
