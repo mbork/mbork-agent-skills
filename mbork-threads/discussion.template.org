@@ -9,8 +9,9 @@ settle.>
 * How this file works
 A legend for reading this file; the rules live in the =mbork-threads= skill.
 Threads: the keyword names *whose turn it is*, not who spoke --
-=TO-CLAUDE= waiting on claude, =TO-MBORK= waiting on mbork, =CLOSED=
-settled (mbork agreed, or considered it settled; only he sets it).  Entries:
+=TO-CLAUDE= waiting on claude, =AGREED= mbork's go-ahead for claude's
+proposal (claude does it, then hands back), =TO-MBORK= waiting on mbork,
+=CLOSED= settled (mbork agreed, or considered it settled; only he sets it).  Entries:
 =- <who> [<timestamp>] ...=, oldest first, append only.  A thread sits under
 the headline it is about; =* General discussion= holds what concerns the
 whole topic.
@@ -25,4 +26,4 @@ whole topic.
 
 * Org setup
 #+STARTUP: content
-#+TODO: TO-CLAUDE(c) TO-MBORK(m) | CLOSED(x)
+#+TODO: TO-CLAUDE(c) AGREED(y) TO-MBORK(m) | CLOSED(x)

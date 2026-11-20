@@ -12,9 +12,9 @@ delete one. The rest of the workflow is in `human-review.md`.
 mbork's prompt), and never before the commit exists, since the archive's name
 needs its hash.
 
-**NEVER archive with anything outstanding**: a thread in `TO-CLAUDE`, a thread
-whose last entry is mbork's whatever its keyword says, or a reading-order item
-or test step still in `TODO`. Check mechanically, never from memory of the
+**NEVER archive with anything outstanding**: a thread in `TO-CLAUDE` or
+`AGREED`, a thread whose last entry is mbork's whatever its keyword says, or a
+reading-order item or test step still in `TODO`. Check mechanically, never from memory of the
 session -- the last-entry test in particular: a question of mbork's left on
 `TO-MBORK` is exactly the state slip a search by keyword misses, and archiving
 would bury it in a file nobody re-reads:

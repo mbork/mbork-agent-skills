@@ -200,14 +200,15 @@ is no longer inside its range, they flag a changed file no item links to, and a
 changed file modified after `human-review.org` was last written -- both signs
 that the file needs bringing up to date.
 
-**The state check** lists what is outstanding: threads in `TO-CLAUDE`, threads
-whose last entry is mbork's whatever their keyword, and reading-order items and
-test steps still in `TODO`:
+**The state check** lists what is outstanding: threads in `TO-CLAUDE` or
+`AGREED`, threads whose last entry is mbork's whatever their keyword, and
+reading-order items and test steps still in `TODO`:
 
     emacs --batch -l <skill-dir>/mbork-threads.el \
           -f mbork-human-review-state-batch mbork.local/human-review.org
 
-Before presenting the next commit, report any thread still in `TO-CLAUDE`.
+Before presenting the next commit, report any thread still in `TO-CLAUDE` or
+`AGREED`.
 
 ## Odds and ends
 

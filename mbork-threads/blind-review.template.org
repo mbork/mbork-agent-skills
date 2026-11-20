@@ -29,8 +29,9 @@ Priority: =[#A]= critical (data loss, a security hole, the main use broken),
 minor (the rest).  Tags: the lenses that raised it; =breaking= when deferring
 the fix breaks someone later, =grows= when it only costs more later.
 Threads: the keyword names *whose turn it is*, not who spoke --
-=TO-CLAUDE= waiting on claude, =TO-MBORK= waiting on mbork, =CLOSED=
-settled (mbork agreed, or considered it settled; only he sets it).  Entries:
+=TO-CLAUDE= waiting on claude, =AGREED= mbork's go-ahead for claude's
+proposal (claude does it, then hands back), =TO-MBORK= waiting on mbork,
+=CLOSED= settled (mbork agreed, or considered it settled; only he sets it).  Entries:
 =- <who> [<timestamp>] ...=, oldest first, append only.
 
 * Findings
@@ -66,4 +67,4 @@ settled (mbork agreed, or considered it settled; only he sets it).  Entries:
 * Org setup
 #+STARTUP: content
 #+TODO: TODO(t) FIX(f) FIXED(d) | ACCEPTED(a) WONTFIX(w) INVALID(i) LATER(l)
-#+TODO: TO-CLAUDE(c) TO-MBORK(m) | CLOSED(x)
+#+TODO: TO-CLAUDE(c) AGREED(y) TO-MBORK(m) | CLOSED(x)

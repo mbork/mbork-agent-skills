@@ -15,8 +15,9 @@ Reading order: =TODO= -> =DONE= is *reading* progress only; the git index is
 the record of what is reviewed (staged means reviewed).  Test plan: =DONE=
 means the step was carried out and behaved as described.
 Threads: the keyword names *whose turn it is*, not who spoke --
-=TO-CLAUDE= waiting on claude, =TO-MBORK= waiting on mbork, =CLOSED=
-settled (mbork agreed, or considered it settled; only he sets it).  Entries:
+=TO-CLAUDE= waiting on claude, =AGREED= mbork's go-ahead for claude's
+proposal (claude does it, then hands back), =TO-MBORK= waiting on mbork,
+=CLOSED= settled (mbork agreed, or considered it settled; only he sets it).  Entries:
 =- <who> [<timestamp>] ...=, oldest first, append only.  A thread about one
 change sits under its item; =* General discussion= holds what spans the
 whole change.
@@ -81,4 +82,4 @@ whole change.
 * Org setup
 #+STARTUP: content
 #+TODO: TODO(t) | DONE(d)
-#+TODO: TO-CLAUDE(c) TO-MBORK(m) | CLOSED(x)
+#+TODO: TO-CLAUDE(c) AGREED(y) TO-MBORK(m) | CLOSED(x)

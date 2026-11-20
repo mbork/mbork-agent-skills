@@ -96,7 +96,7 @@ file is for its content, not for boilerplate):
 ```org
 * Org setup
 #+STARTUP: content
-#+TODO: TO-CLAUDE(c) TO-MBORK(m) | CLOSED(x)
+#+TODO: TO-CLAUDE(c) AGREED(y) TO-MBORK(m) | CLOSED(x)
 ```
 
 Only the thread sequence is shared. Each workflow declares its own item
@@ -114,10 +114,12 @@ The keyword names **whose turn it is**, not who spoke:
   setting it means he agrees with the last entry, or considers the matter
   settled otherwise; nothing more. It says nothing about any item, finding or
   task the thread is under, which keeps its own keyword.
-- An agreement that leaves work for you is `TO-CLAUDE`, not `CLOSED`: do the
+- `AGREED` = the user's go-ahead for what your last entry proposed, set
+  without an entry of his (`C-c r y`). It waits on you like `TO-CLAUDE`: do the
   work, append what you changed and **which files you touched**, flip to
-  `TO-MBORK`, and let the user close it. A `CLOSED` thread must never hide an
-  unfinished task.
+  `TO-MBORK`, and let the user close it. An agreement that leaves work for you
+  is always `AGREED` or `TO-CLAUDE`, never `CLOSED`: a `CLOSED` thread must
+  never hide an unfinished task.
 - Append only: never edit or delete another participant's entry. Whoever writes
   flips the heading to the other's turn, and stamps a full inactive Org
   timestamp (see above).
@@ -181,7 +183,8 @@ the message being its arguments. Two forms:
   else a workflow says waits on you.
 
 "Take your turn" means: answer every thread still in `TO-CLAUDE` and every
-entry of mbork's left unanswered, flip each to `TO-MBORK`, do whatever else the
+entry of mbork's left unanswered, do the work of every `AGREED` thread, flip
+each to `TO-MBORK`, do whatever else the
 file's workflow says waits on you (its file in this skill says how), and report
 the count per file only (plus files touched, and any state slip, named as such).
 No other instruction is implied; any text after the file name that asks
@@ -239,6 +242,6 @@ here.
       emacs --batch -l <skill-dir>/mbork-threads.el \
             -f mbork-discussion-state-batch '<file>'
 
-  lists every thread in `TO-CLAUDE` and every thread whose last entry is
-  mbork's, whatever its keyword says; exit 0 is "Threads: all settled".
+  lists every thread in `TO-CLAUDE` or `AGREED` and every thread whose last
+  entry is mbork's, whatever its keyword says; exit 0 is "Threads: all settled".
   Workflows with their own state check include it.

@@ -41,7 +41,9 @@ Discussion files live there: reviews, notes.  It is never committed.")
 (defconst mbork-discussion-peer-name "claude"
   "The author on the other side of every thread.")
 
-(defconst mbork-discussion-thread-keywords '("TO-CLAUDE" "TO-MBORK" "CLOSED"))
+(defconst mbork-discussion-thread-keywords '("TO-CLAUDE" "AGREED" "TO-MBORK" "CLOSED")
+  "The thread sequence.  TO-CLAUDE and AGREED wait on claude: AGREED is
+mbork's go-ahead for what claude proposed, set without an entry.")
 
 (defconst mbork-discussion-tags-column -77
   "Where discussion files align headline tags: ending in column 77.")
@@ -398,6 +400,23 @@ argument FORCE, close anyway."
      (t (mbork-discussion--set-keyword thread "CLOSED")
         (org-with-point-at thread (org-fold-hide-subtree))))))
 
+;;;###autoload
+(defun mbork-discussion-agree ()
+  "Set the thread at point to AGREED, writing nothing: go ahead as proposed.
+Claude does the work on the next /ping-pong, says what it changed and
+hands the thread back.  Refuses when the last entry is yours, or when
+claude has not spoken last."
+  (interactive)
+  (mbork-discussion--require-buffer)
+  (let* ((thread (or (mbork-discussion--thread-at-point)
+                     (user-error "Not inside a thread")))
+         (author (org-with-point-at thread
+                   (mbork-discussion--last-entry-author))))
+    (unless (equal author mbork-discussion-peer-name)
+      (user-error "Claude has not spoken last: nothing to agree to"))
+    (mbork-discussion--set-keyword thread "AGREED")
+    (message "AGREED: %s" (mbork-discussion--headline-text thread))))
+
 ;;;; Commands: asking
 
 (defun mbork-discussion--ask-parent ()
@@ -536,12 +555,14 @@ state slips.  With nothing waiting, copy it anyway -- the message may ask
 claude something else -- but ding and say so: it may be a forgotten flip."
   (with-current-buffer buffer
     (save-buffer)
-    (let* ((threads (length (mbork-discussion--threads "TO-CLAUDE")))
+    (let* ((threads (+ (length (mbork-discussion--threads "TO-CLAUDE"))
+                       (length (mbork-discussion--threads "AGREED"))))
            (others (length (mbork-discussion--claude-waiting)))
            (count (+ threads others))
            (what (if (zerop others)
-                     (format "%d in TO-CLAUDE" threads)
-                   (format "%d in TO-CLAUDE, %d more waiting" threads others)))
+                     (format "%d in TO-CLAUDE or AGREED" threads)
+                   (format "%d in TO-CLAUDE or AGREED, %d more waiting"
+                           threads others)))
            (slips (mbork-discussion--slips))
            (slips-text (if slips (concat "Slips: " (string-join slips "; ")) ""))
            (hand-off (concat mbork-discussion-hand-off " "
@@ -899,11 +920,11 @@ alone: say so and exit 2."
 
 (defun mbork-discussion--state ()
   "Report the threads that are not settled.
-A thread in TO-CLAUDE, and a thread whose last entry is mbork's, whatever
-its keyword says."
+A thread in TO-CLAUDE or AGREED, and a thread whose last entry is mbork's,
+whatever its keyword says."
   (pcase-dolist (`(,thread ,keyword ,author) (mbork-discussion--thread-states))
-    (cond ((equal keyword "TO-CLAUDE")
-           (mbork-discussion--report thread 'info "TO-CLAUDE: %s"
+    (cond ((member keyword '("TO-CLAUDE" "AGREED"))
+           (mbork-discussion--report thread 'info "%s: %s" keyword
                                      (mbork-discussion--headline-text thread)))
           ((equal author mbork-discussion-user-name)
            (mbork-discussion--report thread 'info "last entry is yours (%s): %s"
@@ -1106,10 +1127,11 @@ report, 0 when clear."
 (defun mbork-discussion-agenda (&optional to-claude)
   "List the threads waiting on mbork in every discussion file of the repo.
 That is, TO-MBORK threads; with prefix argument TO-CLAUDE, the ones
-waiting on claude.  The files are those under the repository's private
-directory; refreshing the agenda with g keeps to them."
+waiting on claude (TO-CLAUDE and AGREED).  The files are those under the
+repository's private directory; refreshing the agenda with g keeps to
+them."
   (interactive "P")
-  (let* ((keyword (if to-claude "TO-CLAUDE" "TO-MBORK"))
+  (let* ((keyword (if to-claude "TO-CLAUDE|AGREED" "TO-MBORK"))
          (files (mbork-discussion--files))
          (org-agenda-custom-commands
           `(("r" ,(format "%s threads" keyword) todo ,keyword
@@ -1133,6 +1155,8 @@ Threads (in any discussion file)
   p  previous: the same, backwards
   r  reply in the thread at point and flip it to TO-CLAUDE.
      C-u: do not flip
+  y  agree with claude's last entry: AGREED, writing nothing; claude
+     does what it proposed on the next /ping-pong and hands it back
   x  close the thread at point.  Refuses when the last entry is yours,
      or on TO-CLAUDE when claude spoke last.  C-u: close anyway
   g  save this file, count TO-CLAUDE, report state slips, copy
@@ -1147,7 +1171,7 @@ Ask
 
 Across files (anywhere in a repository with a private directory)
   w  an agenda of the TO-MBORK threads in every discussion file of the
-     repo.  C-u: the TO-CLAUDE ones
+     repo.  C-u: the ones waiting on claude (TO-CLAUDE, AGREED)
   v  visit mbork.local/human-review.org, when it exists
   b  visit the newest blind review, when there is one
 
@@ -1172,6 +1196,7 @@ between them, in registration order."
              ("n" "next" mbork-discussion-next)
              ("p" "previous" mbork-discussion-prev)
              ("r" "reply" mbork-discussion-reply :if mbork-discussion-buffer-p)
+             ("y" "agree: go ahead" mbork-discussion-agree :if mbork-discussion-buffer-p)
              ("x" "close" mbork-discussion-close-thread :if mbork-discussion-buffer-p)
              ("g" "ping-pong" mbork-discussion-ping-pong :if mbork-discussion-buffer-p)]
             ["Ask"
