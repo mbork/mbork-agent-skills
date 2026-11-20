@@ -3,20 +3,18 @@ name: mbork-threads
 description: >
   Threaded discussions between mbork and claude in Org files: TO-CLAUDE /
   TO-MBORK / CLOSED threads with append-only, timestamped entries, their lint
-  and state checks, and the /ping-pong hand-off.  Use whenever reading,
-  answering or writing threads in such a file (any Org file whose TODO
-  keywords include TO-CLAUDE, usually under mbork.local/), on /ping-pong
-  (also when mbork writes it inside a message rather than at its start),
-  and when he asks to discuss something in a file -- a plan,
-  a design note, a draft, open questions (mbork.local/discussions/).  In a
-  repo that opts in to the human-review workflow (its CLAUDE.local.md says
-  so, or mbork does during the session), also when presenting a commit's
-  worth of work for review, bringing
-  mbork.local/human-reviews/human-review.org up to date (reading order,
-  commit message, test plan), or archiving it.  Also for blind
-  reviews: running one when mbork asks (/blind-review), and everything after
-  it -- findings in FIX to fix, REASON, settling a review in
-  mbork.local/blind-reviews/, verifying fixes, statistics on the lenses.
+  and state checks, and the /ping-pong hand-off. Use whenever reading,
+  answering or writing threads in such a file (an Org file whose TODO
+  keywords include TO-CLAUDE), on /ping-pong (also mid-message), and when
+  he asks to discuss something in a file -- a plan, a design note, a
+  draft, open questions (mbork.local/discussions/). In a repo that opts in
+  to the human-review workflow (its CLAUDE.local.md says so, or mbork does
+  during the session), also when presenting a commit's worth of work for
+  review, bringing mbork.local/human-reviews/human-review.org up to date
+  (reading order, commit message, test plan), or archiving it. Also for
+  blind reviews: running one when mbork asks (/blind-review), and
+  everything after it -- findings in FIX to fix, REASON, settling a review
+  in mbork.local/blind-reviews/, verifying fixes, statistics on the lenses.
 user-invocable: false
 ---
 
