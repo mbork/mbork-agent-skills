@@ -1,10 +1,11 @@
 ---
 name: blind-review
 description: >
-  Run a blind multi-agent review of a git diff, commit or range: parallel
+  Run a blind multi-agent review of a git diff, commit or range, or of given
+  files as they are (--files, space-delimited paths, last): parallel
   reviewers, one lens each, merged into an Org review file.  A launcher for
   the mbork-threads skill.  Use on /blind-review.
-argument-hint: "[target] [--rounds N] [--thorough] [--max-tier TIER] [note] | --verify [FILE]"
+argument-hint: "[target] [--rounds N] [--thorough] [--max-tier TIER] [note] [--files PATH...] | --verify [FILE]"
 disable-model-invocation: true
 ---
 

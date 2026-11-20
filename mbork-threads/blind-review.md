@@ -18,7 +18,7 @@ anything under a private path ("Parse args & resolve the target"). Such paths ho
 re-derive independently; a reviewer that reads them rubber-stamps them instead of checking
 them. Never quote, summarize, or paraphrase their contents into a prompt, and never hand over
 a path into them. This is not negotiable, and a task note can add private paths but never
-remove one.
+remove one; the only exception is a path mbork names after `--files`.
 
 ## 1. Parse args & resolve the target
 
@@ -26,6 +26,16 @@ remove one.
 `--rounds N` (default 1), `--thorough` and `--max-tier <tier>` ("Pick a cost tier") may appear
 anywhere; strip them first. The rest is the target, optionally followed by a short
 task note; keep the note.
+
+**`--files <path>...`** is a target of its own: the named files as they are now, not a
+change. The paths are space-delimited, like command-line arguments, and every word after
+`--files` up to the next `--` option or the end is a path; quote a path with spaces in it
+in double quotes. So a task note goes *before* `--files`:
+
+    /blind-review a throw-away import script --files bin/import.js "mbork.local/old notes/plan.org"
+
+A path may be a file, a directory (all its files, recursively, without `RCS/` and `*~`) or
+a glob, which you expand. Binary files are skipped; say so in the header.
 
 **Private paths.** The union of:
 0. `mbork.local`, always: the review files live there, and a reviewer that read an
@@ -42,6 +52,11 @@ task note; keep the note.
 
 An entry without a slash (e.g. `mbork.local`) matches a file or dir of that
 name at any depth; an entry with a slash (e.g. `docs/decisions`) is relative to the repo root.
+
+**The one exception: a path named after `--files`.** Naming it is mbork's explicit choice,
+so it is reviewed even under a private path -- that path only (for a directory, its files),
+nothing else private. A private path *inside* a named directory that is not itself under a
+private path stays excluded: `--files src` never hands over `src/mbork.local/`.
 
 <!-- Rationale: two sources, because the environment variable sets a per-machine default
      for every repo and the instructions line adds project-specific paths. -->
@@ -63,6 +78,7 @@ excludes per private path `p`:
 | commit, tag, ref    | `git show $G --diff-merges=first-parent --pretty=format: <rev>^{commit} $X` | `git log -1 --format=%B <rev>^{commit}` |
 | range `A..B`        | `git diff $G A..B $X`                                             | `git log --no-color --format='%h %s%n%n%b' A..B` |
 | range `A...B`       | `git diff $G A...B $X`                                            | `git log --no-color --format='%h %s%n%n%b' A..B` |
+| `--files <path>...` | `git diff $G --no-index -- /dev/null <file>` per file (exit 1 is normal) | none -- skip                     |
 
 <!-- Rationale: why the commands look like this:
      - The code diff must carry no commit or tag message: `--pretty=format:` drops the
@@ -76,7 +92,9 @@ excludes per private path `p`:
      - Two excludes per private path: with `glob` magic, `**/p` matches a file named `p`
        but not the files inside a dir named `p`; `**/p/**` matches those.
      - `--no-index` instead of `git add --intent-to-add`: no index state to restore if
-       the run is interrupted. -->
+       the run is interrupted.
+     - `--files` as a diff from `/dev/null`: the reviewers, the `.diff` copy and the
+       links into it work as for any other target, and it works on files git ignores. -->
 
 Two additions for a working-tree target, which can both apply at once:
 
@@ -91,8 +109,9 @@ Two additions for a working-tree target, which can both apply at once:
 
 Messages go to their own file, seen by one lens only ("Spawn the reviewers"), so the other
 lenses stay blind to stated intent. If the diff is empty, stop and say so. As a safety net,
-check the written diff for any private path anyway, and strip such hunks before spawning;
-say so in the review file's header if you stripped anything.
+check the written diff for any private path anyway (other than the paths named after
+`--files`), and strip such hunks before spawning; say so in the review file's header if
+you stripped anything.
 
 ## 2. Classify the change & pick lenses
 
@@ -107,6 +126,9 @@ Cap at 6. Say in the review file's header which lenses you ran and why.
 - **Tests only**: correctness, tests, style, generalist.
 - **Config / docs only**: style + generalist only.
 - **Mixed or unclear**: treat as a behavior change.
+
+For `--files`, classify what the files are, as if all of them were new: code is a new
+feature, tests are tests only, config or docs are config or docs.
 
 Agent prompts, skills, CI pipelines and build scripts count as code, not as config or docs:
 they look like prose or settings but they behave like programs.
@@ -221,7 +243,9 @@ conversation's context. Shared instruction plus the lens:
 > check); **minor** — the rest: style, naming, readability, rare cases with harmless
 > effects.
 
-Omit the private-paths sentences when there are no private paths.
+Omit the private-paths sentences when there are no private paths. For `--files`, add: "The
+diff adds each file whole: review the files as they are, not a change." The private paths
+you list are those outside the named paths.
 
 **Generalist only**, and only when a messages file exists: drop the git-history sentence
 and append one line pointing it at `$M/blind-review.messages.txt`. Never mention `$M`, or
@@ -307,7 +331,8 @@ reading a review, on `C-c r`.
   tier and round, so the dedup can be checked when a count looks suspicious.
 
 `<target-slug>`: `wt-<short HEAD>` for the working tree, `<short hash>` for a commit,
-`<short A>-<short B>` for a range.
+`<short A>-<short B>` for a range, `files-<slug of the first path's base name>` for
+`--files`.
 
 **A later run on the same work goes into the same file.** Before writing, look for an
 earlier review of it: a file in `mbork.local/blind-reviews/` with the same `<target-slug>`
@@ -337,6 +362,7 @@ parentheses: the statistics read it.
 **Base**, in the header: what the diff applies to — `HEAD`, a commit's first parent, or `A`
 (`A...B`: the merge base). For a commit or range, if `git diff $G --quiet <last commit> $X`
 fails, the header says the working tree differs and the `As reviewed:` links are reliable.
+For `--files` there is no base: the header lists the named paths instead.
 
 <!-- Rationale: the patch makes the review a record: links into it show the code as
      reviewed. -->
