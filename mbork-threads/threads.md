@@ -96,14 +96,16 @@ file is for its content, not for boilerplate):
 ```org
 * Org setup
 #+STARTUP: content
-#+TODO: TO-CLAUDE(c) AGREED(y) TO-MBORK(m) | CLOSED(x)
+#+TODO: TO-CLAUDE(c) AGREED(y) TO-MBORK | CLOSED(x)
 ```
 
 Only the thread sequence is shared. A file whose content has items of its own
 -- the human review's reading order, the blind review's findings -- declares
 their keywords on another `#+TODO:` line above it (the template has it). Every
 sequence must have its own line, or the other sequence's keywords stop being
-keywords. `#+STARTUP: content` opens the file, and lands every revert, on
+keywords. A keyword only claude sets (`TO-MBORK`, a blind review's `FIXED` and
+`FILED`) gets no fast-selection key in parentheses, so that mbork never sets it
+by a slip of the finger. `#+STARTUP: content` opens the file, and lands every revert, on
 headlines only — which matters because the user reverts the file often while
 you write to it.
 

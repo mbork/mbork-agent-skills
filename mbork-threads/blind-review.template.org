@@ -66,5 +66,5 @@ proposal (claude does it, then hands back), =TO-MBORK= waiting on mbork,
 
 * Org setup
 #+STARTUP: content
-#+TODO: TODO(t) FIX(f) FIXED(d) LATER(l) | ACCEPTED(a) FILED(b) WONTFIX(w) INVALID(i)
-#+TODO: TO-CLAUDE(c) AGREED(y) TO-MBORK(m) | CLOSED(x)
+#+TODO: TODO(t) FIX(f) FIXED LATER(l) | ACCEPTED(a) FILED WONTFIX(w) INVALID(i)
+#+TODO: TO-CLAUDE(c) AGREED(y) TO-MBORK | CLOSED(x)

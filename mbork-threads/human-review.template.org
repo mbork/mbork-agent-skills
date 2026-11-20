@@ -82,4 +82,4 @@ whole change.
 * Org setup
 #+STARTUP: content
 #+TODO: TODO(t) | DONE(d)
-#+TODO: TO-CLAUDE(c) AGREED(y) TO-MBORK(m) | CLOSED(x)
+#+TODO: TO-CLAUDE(c) AGREED(y) TO-MBORK | CLOSED(x)

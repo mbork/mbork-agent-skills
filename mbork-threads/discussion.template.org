@@ -26,4 +26,4 @@ whole topic.
 
 * Org setup
 #+STARTUP: content
-#+TODO: TO-CLAUDE(c) AGREED(y) TO-MBORK(m) | CLOSED(x)
+#+TODO: TO-CLAUDE(c) AGREED(y) TO-MBORK | CLOSED(x)
