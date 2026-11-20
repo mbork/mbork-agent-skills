@@ -5,8 +5,9 @@
 ;; The lint and the state check for the Org files /blind-review writes to
 ;; mbork.local/blind-reviews/.  A finding is a level-2 headline under
 ;; `* Findings', in TODO until mbork decides it: FIX (claude is to fix it,
-;; then sets FIXED, and mbork ACCEPTED once satisfied), WONTFIX, INVALID or LATER (claude is to file it in the
-;; project's backlog, then adds a `Backlog' line).  Threads, entries, the
+;; then sets FIXED, and mbork ACCEPTED once satisfied), WONTFIX, INVALID
+;; or LATER (claude is to file it in the project's backlog, then sets
+;; FILED and adds a `Backlog' line).  Threads, entries, the
 ;; hand-off and the menu on C-c r come from `mbork-discussion'; this file
 ;; registers its checks, its commands and its menu column there.  Part of
 ;; the mbork-threads skill; load it through mbork-threads.el.
@@ -23,12 +24,13 @@
 (require 'mbork-discussion)
 
 (defconst mbork-blind-review-finding-keywords
-  '("TODO" "FIX" "FIXED" "ACCEPTED" "WONTFIX" "INVALID" "LATER")
+  '("TODO" "FIX" "FIXED" "LATER" "ACCEPTED" "FILED" "WONTFIX" "INVALID")
   "The finding sequence.
 Not done: TODO (undecided), FIX (mbork wants it fixed, so it waits on
-claude) and FIXED (claude's: fixed, waiting on mbork to accept the fix).
-Done: ACCEPTED, WONTFIX, INVALID and LATER (mbork's; LATER is valid but
-deferred, so it is not a rejection).")
+claude), FIXED (claude's: fixed, waiting on mbork to accept the fix) and
+LATER (mbork's: valid, not now, so it waits on claude to file it in the
+project's backlog).  Done: ACCEPTED and WONTFIX, INVALID (mbork's), and
+FILED (claude's: a LATER finding filed in the backlog; no rejection).")
 
 ;;;; Findings
 
@@ -176,24 +178,20 @@ slip; later reviews read it when they meet the same finding again."
       (message "REASON: %s" reason))))
 
 (defun mbork-blind-review--filed-p (finding)
-  "Non-nil when FINDING's body has a `Backlog' line: filed in the backlog."
+  "Non-nil when FINDING's body has a `Backlog' line saying where it went."
   (org-with-point-at finding
     (string-match-p "^[ \t]*Backlog " (mbork-discussion--body))))
 
 (defun mbork-blind-review--claude-waiting ()
   "The findings waiting on claude, as (MARKER . LABEL).
-Those in FIX, and those in LATER not yet filed in the backlog."
-  (append
-   (mapcar (lambda (finding)
-             (cons finding
-                   (format "FIX: %s" (mbork-discussion--headline-text finding))))
-           (mbork-blind-review--findings "FIX"))
-   (mapcar (lambda (finding)
-             (cons finding
-                   (format "LATER, not in the backlog yet: %s"
-                           (mbork-discussion--headline-text finding))))
-           (seq-remove #'mbork-blind-review--filed-p
-                       (mbork-blind-review--findings "LATER")))))
+Those in FIX, and those in LATER: to file in the backlog."
+  (mapcar (lambda (finding)
+            (cons finding
+                  (format "%s: %s"
+                          (org-with-point-at finding (org-get-todo-state))
+                          (mbork-discussion--headline-text finding))))
+          (append (mbork-blind-review--findings "FIX")
+                  (mbork-blind-review--findings "LATER"))))
 
 ;;;; Lint
 
@@ -219,7 +217,11 @@ Those in FIX, and those in LATER not yet filed in the backlog."
                               (buffer-substring-no-properties
                                (line-beginning-position) (line-end-position)))
         (mbork-discussion--report finding 'error
-                                  "finding without a priority cookie [#A]-[#C]")))
+                                  "finding without a priority cookie [#A]-[#C]"))
+      (when (and (equal (org-get-todo-state) "FILED")
+                 (not (mbork-blind-review--filed-p finding)))
+        (mbork-discussion--report finding 'error
+                                  "FILED without a `Backlog <timestamp>: <where>' line")))
     (let ((options (mbork-blind-review--fix-options finding))
           (choice (org-entry-get finding "CHOICE")))
       (cond ((and choice (not (member choice options)))
@@ -312,15 +314,15 @@ One per line on stdout, or \"Settled\"; exit 1 when anything is open."
 
 ;;;###autoload
 (defun mbork-blind-review-rejected-batch ()
-  "List every WONTFIX, INVALID and LATER finding in the reviews in DIR.
+  "List every WONTFIX, INVALID, LATER and FILED finding in the reviews in DIR.
 DIR is named on the command line.  One line per finding: file, line,
-keyword, headline, its first link and its REASON property.
-LATER is listed too, though it is no rejection, so that a new review can
-say a finding was deferred rather than raise it as new."
+keyword, headline, its first link and its REASON property.  LATER and
+FILED are listed too, though they are no rejection, so that a new review
+can say a finding was deferred rather than raise it as new."
   (let ((dir (mbork-blind-review--dir-arg 'mbork-blind-review-rejected-batch)))
     (dolist (file (mbork-blind-review--files dir))
       (with-current-buffer (find-file-noselect file)
-        (dolist (keyword '("WONTFIX" "INVALID" "LATER"))
+        (dolist (keyword '("WONTFIX" "INVALID" "LATER" "FILED"))
           (dolist (finding (mbork-blind-review--findings keyword))
             (princ (format "%s:%d: %s %s | %s | reason: %s\n"
                            (file-name-nondirectory file)
@@ -365,7 +367,8 @@ not yet accepted), and the share of decided findings that were INVALID."
                   (let* ((key (cons lens (or (cdr (assoc lens tiers)) "?")))
                          (row (or (gethash key counts) (list 0 0 0 0 0))))
                     (cl-incf (nth (pcase keyword
-                                    ("ACCEPTED" 0) ("WONTFIX" 1) ("INVALID" 2) ("LATER" 3)
+                                    ("ACCEPTED" 0) ("WONTFIX" 1) ("INVALID" 2)
+                                    ((or "LATER" "FILED") 3)
                                     (_ 4))
                                   row))
                     (puthash key row counts)))))))))

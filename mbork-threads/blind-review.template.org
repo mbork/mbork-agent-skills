@@ -22,7 +22,7 @@
 A legend for reading this file; the rules live in the =mbork-threads= skill.
 Findings, in recommended order: =TODO= until mbork decides =FIX= (claude is to
 fix it), =WONTFIX=, =INVALID= or =LATER= (valid, not now: claude files it in
-the project's backlog), with any reason in a =REASON= property.  =FIXED=:
+the project's backlog and sets =FILED=), with any reason in a =REASON= property.  =FIXED=:
 claude fixed it, naming the files below it; =ACCEPTED=: mbork agrees.
 Priority: =[#A]= critical (data loss, a security hole, the main use broken),
 =[#B]= major (wrong in a plausible case, or likely to cause bugs), =[#C]=
@@ -66,5 +66,5 @@ proposal (claude does it, then hands back), =TO-MBORK= waiting on mbork,
 
 * Org setup
 #+STARTUP: content
-#+TODO: TODO(t) FIX(f) FIXED(d) | ACCEPTED(a) WONTFIX(w) INVALID(i) LATER(l)
+#+TODO: TODO(t) FIX(f) FIXED(d) LATER(l) | ACCEPTED(a) FILED(b) WONTFIX(w) INVALID(i)
 #+TODO: TO-CLAUDE(c) AGREED(y) TO-MBORK(m) | CLOSED(x)
