@@ -36,6 +36,36 @@ installed next to it.
   `BLIND_REVIEW_PRIVATE_PATHS`, `BLIND_REVIEW_MAX_TIER` and
   `BLIND_REVIEW_HARNESS` (`blind-review.md`).
 
+**Renaming with `sed`.** Every lowercase `mbork` and `claude` in the
+six skill directories, outside `harness/`, is the user's or the
+agent's name or derived from it (`mbork-threads`, `mbork.local`,
+`to-claude`), so a blind replacement is safe. The new name must be
+lowercase letters only, since entries are matched by
+`- <letters> [`. From the directory holding the skills, with `<new>`
+the new name:
+
+    rg --files-with-matches --null --glob '!**/harness/**' mbork \
+       mbork-threads ping-pong discuss human-review \
+       archive-human-review blind-review \
+      | xargs --null sed --in-place 's/mbork/<new>/g'
+    find mbork-threads -depth -name '*mbork*' \
+         -execdir rename mbork <new> {} +
+
+The second command renames the files and the directory, which the
+Elisp and the launchers name. The same two for `claude` (with the
+directory's new name) change the agent's name. Not covered, by
+design:
+
+- **Uppercase**: `TO-CLAUDE` and `TO-MBORK` stay, as do "Claude Code"
+  and `CLAUDE.md`.
+- **`harness/`**: its files describe a harness, not a name, and hold
+  its paths (`~/.claude/...`).
+- **Existing files**: discussion files keep `- mbork [...]` entries,
+  which the lint and the state check then no longer take for the
+  user's; run the same `sed` on them. Rename each repository's private
+  directory and its git-ignore entry as well.
+- **Pronouns**: the prose calls the user "he".
+
 ## Another code editor
 
 The Elisp is two things at once, and moving to another editor means
@@ -108,5 +138,6 @@ prints `<file>: <message>`, checks nothing and exits 2.
 - **The agent's name** in entries and keywords is "claude": see
   "Another user", since the agent is the other participant.
 - **Agent-specific prose**: the `Agent` tool, background agents and
-  task notifications appear only in `harness/claude.md`; anything of
+  task notifications appear only in Claude Code's file in `harness/`;
+  anything of
   the kind found elsewhere is a bug to move there.

@@ -417,8 +417,8 @@ headlines; they live in the file, and a chat copy would drift:
 
 ## Harness
 
-Everything specific to an agent runner lives in `harness/<name>.md`, in this skill:
-`harness/claude.md` for Claude Code. Pick the file:
+Everything specific to an agent runner lives in `harness/<name>.md`, in this skill, one
+file per runner; its title names the runner. Pick the file:
 1. `harness/$BLIND_REVIEW_HARNESS.md` if that environment variable is set;
 2. otherwise the file for the runner you know you are running in.
 

@@ -8,9 +8,10 @@
 ;;
 ;; Using it from Emacs:
 ;;
-;; - Load it from the init file, from where the skill is installed:
+;; - Load it from the init file, from where the skill is installed (the
+;;   harness file in harness/ says where):
 ;;
-;;     (load "~/.claude/skills/mbork-threads/mbork-threads.el")
+;;     (load "<skills-dir>/mbork-threads/mbork-threads.el")
 ;;
 ;;   It binds C-c r globally to a menu whose columns appear only where
 ;;   they apply; C-c r ? describes every key.

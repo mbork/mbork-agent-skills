@@ -404,7 +404,7 @@ argument FORCE, close anyway."
 ;;;###autoload
 (defun mbork-discussion-agree ()
   "Set the thread at point to AGREED, writing nothing: go ahead as proposed.
-Claude does the work on the next /ping-pong, says what it changed and
+claude does the work on the next /ping-pong, says what it changed and
 hands the thread back.  Refuses when the last entry is yours, or when
 claude has not spoken last."
   (interactive)
@@ -414,7 +414,8 @@ claude has not spoken last."
          (author (org-with-point-at thread
                    (mbork-discussion--last-entry-author))))
     (unless (equal author mbork-discussion-peer-name)
-      (user-error "Claude has not spoken last: nothing to agree to"))
+      (user-error "%s has not spoken last: nothing to agree to"
+                  mbork-discussion-peer-name))
     (mbork-discussion--set-keyword thread "AGREED")
     (message "AGREED: %s" (mbork-discussion--headline-text thread))))
 
