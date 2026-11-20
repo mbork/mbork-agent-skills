@@ -7,6 +7,8 @@
   `subagent_type: fork`: a fork inherits this conversation.
 - **Waiting:** each background agent's result arrives as a task notification; the merge
   waits until a notification has arrived for every spawned agent.
+- **Project instructions** (for the private-paths line): whatever Claude Code
+  loads as the project's memory at the start of a session.
 - **Settings:** environment variables (`BLIND_REVIEW_MAX_TIER`,
   `BLIND_REVIEW_PRIVATE_PATHS`) go in the `env` object of `~/.claude/settings.json`, e.g.
   `"env": {"BLIND_REVIEW_MAX_TIER": "very-expensive"}` on a plan with ample `fable` usage.

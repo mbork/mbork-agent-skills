@@ -36,7 +36,8 @@ task note; keep the note.
    `printenv BLIND_REVIEW_PRIVATE_PATHS`; the harness file says where it is set);
 2. a line `blind-review private paths: <path>, <path>, ...` in the **project
    instructions** -- whatever files the harness loads as the project's instructions at
-   the start of a session -- for paths private to this project;
+   the start of a session (the harness file says which) -- for paths private to this
+   project;
 3. any paths the task note declares private.
 
 An entry without a slash (e.g. `mbork.local`) matches a file or dir of that
@@ -395,7 +396,8 @@ Each harness file must define:
 - **Spawning:** how to start fresh agents (no inherited conversation) in parallel, each on
   a given model.
 - **Waiting:** how to tell that every spawned agent has reported.
+- **Project instructions:** which files the runner loads as a project's instructions.
 - **Settings:** where the user sets the environment variables this skill reads.
 
-To port the skill to another runner, add a file that defines all four; do not edit the
+To port the skill to another runner, add a file that defines all five; do not edit the
 rest of this file.
