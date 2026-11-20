@@ -425,9 +425,12 @@ ones only (a deleted file has nothing to link to)."
          (pathspec (list "--" ":(top)"
                          (format ":(top,exclude,glob)**/%s/**"
                                  mbork-discussion-private-dir)))
+         ;; TARGET is text from the review file: never let git read it as
+         ;; an option.
          (tracked (if target
                       (apply #'mbork-human-review--git-lines
-                             "diff" "--name-only" target pathspec)
+                             "diff" "--name-only" "--end-of-options" target
+                             pathspec)
                     (or (apply #'mbork-human-review--git-lines
                                "diff" "--name-only" "HEAD" pathspec)
                         (apply #'mbork-human-review--git-lines
