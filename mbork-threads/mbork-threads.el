@@ -33,9 +33,9 @@
 ;;
 ;; - A blind review: C-c r b visits the newest; C-c r n walks the
 ;;   undecided findings; C-c r f marks one FIX (choosing among several
-;;   fixes when it offers them), C-c C-t sets WONTFIX, INVALID or LATER,
-;;   C-c r R records why; once claude has set FIXED, C-c r k accepts the
-;;   fix.
+;;   fixes when it offers them), C-c r W sets WONTFIX, C-c r L sets
+;;   LATER, C-c C-t sets INVALID, C-c r R records why; once claude has
+;;   set FIXED, C-c r k accepts the fix.
 ;;
 ;; - C-c r l lints the file and C-c r s lists what is not settled yet.
 

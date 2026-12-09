@@ -158,6 +158,33 @@ Not satisfied?  Set it back to FIX instead, with a thread saying why."
     (mbork-discussion--set-keyword finding "ACCEPTED")
     (message "ACCEPTED: %s" (mbork-discussion--headline-text finding))))
 
+(defun mbork-blind-review--decide (keyword)
+  "Set the finding at point to KEYWORD, one of mbork's decisions.
+Refuse on a finding already settled by claude's FILED or by ACCEPTED."
+  (unless (mbork-blind-review-buffer-p)
+    (user-error "Not in a blind-review file"))
+  (let* ((finding (or (mbork-blind-review--finding-at-point)
+                      (user-error "Not inside a finding")))
+         (state (org-with-point-at finding (org-get-todo-state))))
+    (when (member state '("ACCEPTED" "FILED"))
+      (user-error "Already %s; set another keyword with C-c C-t first" state))
+    (mbork-discussion--set-keyword finding keyword)
+    (message "%s: %s" keyword (mbork-discussion--headline-text finding))))
+
+;;;###autoload
+(defun mbork-blind-review-wontfix ()
+  "Mark the finding at point WONTFIX: valid, but not to be fixed.
+Say why with `mbork-blind-review-reason'."
+  (interactive)
+  (mbork-blind-review--decide "WONTFIX"))
+
+;;;###autoload
+(defun mbork-blind-review-later ()
+  "Mark the finding at point LATER: valid, not now; claude files it.
+Say why with `mbork-blind-review-reason'."
+  (interactive)
+  (mbork-blind-review--decide "LATER"))
+
 ;;;###autoload
 (defun mbork-blind-review-reason ()
   "Set the REASON property of the finding at point, prompting for it.
@@ -400,6 +427,8 @@ not yet accepted), and the share of decided findings that were INVALID."
           :if mbork-blind-review-buffer-p
           ("f" "fix this finding" mbork-blind-review-fix)
           ("k" "accept the fix" mbork-blind-review-accept)
+          ("W" "won't fix" mbork-blind-review-wontfix)
+          ("L" "later" mbork-blind-review-later)
           ("R" "reason" mbork-blind-review-reason)])
  :help "\
 Blind review (in mbork.local/blind-reviews/*.org)
@@ -411,11 +440,13 @@ Blind review (in mbork.local/blind-reviews/*.org)
      for one (default: the recommended one) and sets CHOICE.  Also on a FIXED one whose fix is not
      good enough (say why in a thread)
   k  accept the fix of the FIXED finding at point: ACCEPTED
+  W  mark the finding at point WONTFIX
+  L  mark the finding at point LATER (valid, not now): claude files it
+     in the backlog on the next /ping-pong and sets FILED
   R  set the REASON property of the finding at point: why it is WONTFIX,
      INVALID or LATER.  Empty input removes it
-  Other decisions with C-c C-t: WONTFIX, INVALID, or LATER (valid, not
-  now).  FIXED is claude's; the review is settled once every fix is
-  ACCEPTED.
+  INVALID with C-c C-t.  FIXED is claude's; the review is settled once
+  every fix is ACCEPTED.
 ")
 
 (provide 'mbork-blind-review)
