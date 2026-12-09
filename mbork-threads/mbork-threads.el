@@ -19,8 +19,8 @@
 ;; - The loop in any discussion file (the files under mbork.local/):
 ;;   C-c r n jumps to the next thread waiting on you (TO-MBORK); C-c r r
 ;;   replies in the thread at point and flips it to TO-CLAUDE, C-c r x
-;;   closes it when you agree; C-c r q (from a source buffer) or C-c r Q
-;;   (in the file) asks a new question.  When done, C-c r g saves the
+;;   closes it when you agree; C-c r q asks a new question, in the file
+;;   or, from a source buffer, about point.  When done, C-c r g saves the
 ;;   file and copies "/ping-pong <file>": paste it at the *start* of a
 ;;   message to Claude Code, which runs slash commands only there.
 ;;   C-c r w lists the threads waiting on you in every file.
@@ -28,7 +28,7 @@
 ;; - A human review (mbork.local/human-reviews/human-review.org): C-c r v
 ;;   visits it from anywhere in the repository; C-c r n opens the next unread item
 ;;   with its code in the other window, C-c r d marks it read and opens
-;;   the next; stage what you have read in Magit; C-c r a asks about the
+;;   the next; stage what you have read in Magit; C-c r q asks about the
 ;;   code at point; C-c r c copies the commit message.
 ;;
 ;; - A blind review: C-c r b visits the newest; C-c r n walks the

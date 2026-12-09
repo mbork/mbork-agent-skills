@@ -435,17 +435,18 @@ do not nest inside threads."
           (user-error "This thread has no parent headline"))))
     (point-marker)))
 
-;;;###autoload
-(defun mbork-discussion-ask (&optional with-link)
-  "Start a TO-CLAUDE thread under the headline at point, prompting for its title.
-Inside a thread, the new one goes under that thread's parent.  With
-prefix argument WITH-LINK, also prompt for a link into a source file."
-  (interactive "P")
-  (mbork-discussion--require-buffer)
-  (let* ((parent (mbork-discussion--ask-parent))
-         (title (read-string "Question title: "))
-         (link (and with-link (mbork-discussion--read-link buffer-file-name))))
-    (mbork-discussion--insert-thread parent title link)))
+(defun mbork-discussion--ask-in-file (with-link)
+  "Start a TO-CLAUDE thread in this discussion file, where point is.
+The workflow's :ask when it has one; else under the headline at point,
+or, inside a thread, under that thread's parent.  WITH-LINK non-nil:
+also prompt for a link into a source file."
+  (let ((ask (plist-get (mbork-discussion--workflow) :ask)))
+    (if ask
+        (funcall ask with-link)
+      (let* ((parent (mbork-discussion--ask-parent))
+             (title (read-string "Question title: "))
+             (link (and with-link (mbork-discussion--read-link buffer-file-name))))
+        (mbork-discussion--insert-thread parent title link)))))
 
 (defun mbork-discussion--headline-choices ()
   "The headlines of the current buffer that are not threads.
@@ -464,45 +465,80 @@ As (OUTLINE-PATH . MARKER), in file order."
           (time-less-p (file-attribute-modification-time (file-attributes b))
                        (file-attribute-modification-time (file-attributes a))))))
 
-;;;###autoload
-(defun mbork-discussion-ask-here ()
+(defvar mbork-discussion-workflows)     ; Defined under Workflows, below.
+
+(defun mbork-discussion--first-file (files source line)
+  "FILES, with the one a workflow's :ask-first names for SOURCE:LINE first.
+The rest keep their order."
+  (let ((first (seq-some (lambda (w)
+                           (let ((fn (plist-get w :ask-first)))
+                             (and fn (funcall fn source line))))
+                         mbork-discussion-workflows)))
+    (if (and first (member first files))
+        (cons first (remove first files))
+      files)))
+
+(defun mbork-discussion--ask-from-source ()
   "From a source buffer, start a TO-CLAUDE thread about point.
-Prompt for the discussion file (the most recently changed one first) and
-for the headline the thread goes under; the thread links back to point."
-  (interactive)
-  (unless buffer-file-name
-    (user-error "Not visiting a file"))
-  (when (mbork-discussion-buffer-p)
-    (user-error "In a discussion file -- use `mbork-discussion-ask'"))
+Prompt for the discussion file -- the one a workflow's :ask-first names,
+else the most recently changed one, first -- and then, through the
+file's workflow :ask-here if it has one, for the headline the thread
+goes under; the thread links back to point."
   (let* ((dir (or (mbork-discussion--private-dir)
                   (user-error "No %s above %s" mbork-discussion-private-dir
                               default-directory)))
-         (names (mapcar (lambda (file) (file-relative-name file dir))
-                        (mbork-discussion--by-mtime (mbork-discussion--files dir))))
+         (source buffer-file-name)
+         (line (line-number-at-pos))
+         (files (mbork-discussion--first-file
+                 (mbork-discussion--by-mtime (mbork-discussion--files dir))
+                 source line))
+         (names (mapcar (lambda (file) (file-relative-name file dir)) files))
          (file (expand-file-name
                 (if names
                     (completing-read "Discussion file: " names nil t nil nil (car names))
                   (user-error "No discussion file under %s" dir))
                 dir))
-         (source buffer-file-name)
          (search (mbork-discussion--search-string))
          (buffer (find-file-noselect file)))
     (deactivate-mark)
     (with-current-buffer buffer
-      (let* ((choices (or (mbork-discussion--headline-choices)
-                          (user-error "No headline in %s" file)))
-             (parent (cdr (assoc (completing-read "Thread goes under: " choices nil t)
-                                 choices)))
-             (title (read-string "Question title: ")))
-        (pop-to-buffer buffer)
-        (mbork-discussion--insert-thread
-         parent title (mbork-discussion--make-link source search file))))))
+      (let ((link (mbork-discussion--make-link source search file))
+            (ask-here (plist-get (mbork-discussion--workflow) :ask-here)))
+        (if ask-here
+            (funcall ask-here source line link)
+          (let* ((choices (or (mbork-discussion--headline-choices)
+                              (user-error "No headline in %s" file)))
+                 (parent (cdr (assoc (completing-read "Thread goes under: "
+                                                      choices nil t)
+                                     choices)))
+                 (title (read-string "Question title: ")))
+            (pop-to-buffer buffer)
+            (mbork-discussion--insert-thread parent title link)))))))
 
-(defun mbork-discussion--ask-here-p ()
+;;;###autoload
+(defun mbork-discussion-ask (&optional with-link)
+  "Start a TO-CLAUDE thread, prompting for its title.
+In a discussion file, under the headline at point (inside a thread, under
+its parent), or where the file's workflow puts it; with prefix argument
+WITH-LINK, also prompt for a link into a source file.  From any other
+file below the private directory, a thread about point: prompt for the
+discussion file and the headline, and link back to point."
+  (interactive "P")
+  (cond ((mbork-discussion-buffer-p)
+         (mbork-discussion--ask-in-file with-link))
+        ((mbork-discussion--ask-from-source-p)
+         (mbork-discussion--ask-from-source))
+        (t (user-error "Not in a file below a %s" mbork-discussion-private-dir))))
+
+(defun mbork-discussion--ask-from-source-p ()
   "Non-nil in a file buffer below a private directory, not a discussion file."
   (and buffer-file-name
        (not (mbork-discussion-buffer-p))
        (mbork-discussion--private-dir-p)))
+
+(defun mbork-discussion--ask-p ()
+  "Non-nil where `mbork-discussion-ask' has something to do."
+  (or (mbork-discussion-buffer-p) (mbork-discussion--ask-from-source-p)))
 
 ;;;; Commands: hand-off
 
@@ -982,6 +1018,18 @@ Keys:
   :next-p   a function, called in any buffer, non-nil when :next also
             applies there although the buffer is not the workflow's file
             (a source file under review, say);
+  :ask      a function of WITH-LINK, called in the workflow's file, that
+            starts a thread where point is -- what `mbork-discussion-ask'
+            does there; WITH-LINK non-nil: also prompt for a link;
+  :ask-here a function of SOURCE, LINE and LINK, called in the
+            workflow's file, that prompts for where a thread about line
+            LINE of file SOURCE goes and starts it; LINK leads back
+            there, relative to the workflow's file;
+  :ask-first
+            a function of SOURCE and LINE, called in the source buffer,
+            returning the workflow's file when a thread about that line
+            most likely goes there, else nil -- offered first when
+            asking from a source buffer;
   :help     text for `mbork-discussion-help'.
 Rebuilds the review menu."
   (setq mbork-discussion-workflows
@@ -1165,11 +1213,12 @@ Threads (in any discussion file)
      \"/ping-pong <file>\" for claude
 
 Ask
-  q  ask here: from a source buffer, a question about point; prompts for
-     the discussion file (the most recently changed first) and the
-     headline it goes under, and links back to point
-  Q  ask in this file: a question under the headline at point (inside
-     a thread, under its parent).  C-u: also prompt for a link
+  q  ask: a new TO-CLAUDE thread.  In a discussion file, under the
+     headline at point (inside a thread, under its parent; a review may
+     choose otherwise, see below).  C-u: also prompt for a link.  From
+     a source buffer, a question about point: prompts for the discussion
+     file (the most recently changed first, or a review that covers
+     point) and the headline it goes under, and links back to point
 
 Across files (anywhere in a repository with a private directory)
   w  an agenda of the TO-MBORK threads in every discussion file of the
@@ -1202,10 +1251,7 @@ between them, in registration order."
              ("x" "close" mbork-discussion-close-thread :if mbork-discussion-buffer-p)
              ("g" "ping-pong" mbork-discussion-ping-pong :if mbork-discussion-buffer-p)]
             ["Ask"
-             ("q" "ask here" mbork-discussion-ask-here
-              :if mbork-discussion--ask-here-p)
-             ("Q" "ask in this file" mbork-discussion-ask
-              :if mbork-discussion-buffer-p)]
+             ("q" "ask" mbork-discussion-ask :if mbork-discussion--ask-p)]
             ,(vconcat ["Across files"
                        :if mbork-discussion--private-dir-p
                        ("w" "waiting on me" mbork-discussion-agenda)]

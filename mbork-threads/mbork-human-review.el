@@ -206,53 +206,45 @@ or nil for the general discussion.  Steps are numbered T1, T2, ..."
 
 ;;;; Commands: threads
 
-;;;###autoload
-(defun mbork-human-review-ask (&optional in-threads)
-  "Start a TO-CLAUDE thread where point is, prompting for its title.
-Inside a reading-order item, a test-plan step or `Checks', put it
-there; under any other headline, under that headline.  In the
-general-discussion section, or with prefix argument IN-THREADS, put it
-there (inserting the section if needed) with a prompted link.  Before
-the first headline, ask where."
-  (interactive "P")
-  (mbork-human-review--require-review-buffer)
+(defun mbork-human-review--ask (with-link)
+  "Start a TO-CLAUDE thread in the review file where point is.
+The workflow's :ask, run by `mbork-discussion-ask'.  Inside a
+reading-order item, a test-plan step or `Checks', put it there; under
+any other headline, under that headline; before the first headline, ask
+where.  Prompt for a link under the general discussion, or with WITH-LINK
+anywhere."
   (let* ((context (mbork-human-review--context))
-         (parent (cond (in-threads (mbork-discussion--ensure-general-section))
-                       (context (cdr context))
+         (parent (cond (context (cdr context))
                        ((ignore-errors (mbork-discussion--ask-parent)))
                        (t (mbork-human-review--choose-parent nil))))
          (under-threads (equal parent (mbork-discussion--general-section)))
          (title (read-string "Question title: "))
-         (link (and under-threads
+         (link (and (or with-link under-threads)
                     (mbork-discussion--read-link (mbork-human-review-file)))))
     (mbork-discussion--insert-thread parent title link)))
 
-;;;###autoload
-(defun mbork-human-review-ask-here ()
-  "From a source buffer, start a TO-CLAUDE thread about point.
-Prompt for where it goes, defaulting to the item whose Scope covers point.
-In the general discussion it gets a link to point; under an item it
-inherits the item's link."
-  (interactive)
-  (unless buffer-file-name
-    (user-error "Not visiting a file"))
-  (when (mbork-human-review--in-review-buffer-p)
-    (user-error "In the review file itself -- use `mbork-human-review-ask'"))
-  (let* ((link (mbork-discussion--make-link
-                buffer-file-name (mbork-discussion--search-string)
-                (mbork-human-review-file)))
-         (file buffer-file-name)
-         (line (line-number-at-pos))
-         (review (mbork-human-review--buffer)))
-    (deactivate-mark)
-    (with-current-buffer review
-      (let* ((parent (mbork-human-review--choose-parent
-                      (mbork-human-review--item-covering file line)))
-             (under-threads (equal parent (mbork-discussion--general-section)))
-             (title (read-string "Question title: ")))
-        (pop-to-buffer review)
-        (mbork-discussion--insert-thread parent title
-                                         (and under-threads link))))))
+(defun mbork-human-review--ask-here (source line link)
+  "Start a TO-CLAUDE thread in the review file about line LINE of SOURCE.
+The workflow's :ask-here, run by `mbork-discussion-ask' in the review
+buffer.  Prompt for where it goes, defaulting to the item whose Scope
+covers the line.  In the general discussion it gets LINK; under an item
+it inherits the item's link."
+  (let* ((review (current-buffer))
+         (parent (mbork-human-review--choose-parent
+                  (mbork-human-review--item-covering source line)))
+         (under-threads (equal parent (mbork-discussion--general-section)))
+         (title (read-string "Question title: ")))
+    (pop-to-buffer review)
+    (mbork-discussion--insert-thread parent title (and under-threads link))))
+
+(defun mbork-human-review--ask-first (source line)
+  "The review file when one of its items covers line LINE of SOURCE, else nil.
+The workflow's :ask-first."
+  (let ((file (ignore-errors (mbork-human-review-file))))
+    (and file
+         (with-current-buffer (find-file-noselect file)
+           (mbork-human-review--item-covering source line))
+         file)))
 
 ;;;; Commands: reading
 
@@ -823,13 +815,12 @@ of another workflow while a review file exists above it."
             :if mbork-human-review--file-exists-p))
  :next (lambda (backward arg) (mbork-human-review--goto-next arg backward))
  :next-p #'mbork-human-review--menu-p
- :menu '(["Human review: read"
+ :ask #'mbork-human-review--ask
+ :ask-here #'mbork-human-review--ask-here
+ :ask-first #'mbork-human-review--ask-first
+ :menu '(["Human review"
           :if mbork-human-review--menu-p
-          ("d" "done, then next" mbork-human-review-done)]
-         ["Human review: ask"
-          :if mbork-human-review--menu-p
-          ("a" "ask here" mbork-human-review-ask-here)
-          ("A" "ask (in review)" mbork-human-review-ask)
+          ("d" "done, then next" mbork-human-review-done)
           ("c" "commit message" mbork-human-review-copy-commit-message)])
  :help "\
 Human review (in mbork.local/human-reviews/human-review.org, or a source buffer below it)
@@ -840,10 +831,11 @@ Human review (in mbork.local/human-reviews/human-review.org, or a source buffer 
   d  mark the current item or test step DONE, open the next one.  From
      a source buffer: the item last opened, else the one whose Scope
      covers point
-  a  ask here: from a source buffer, a question about point; prompts
-     where it goes, defaulting to the item covering point
-  A  ask in the review file: under the item, test step or Checks at
-     point, else General discussion (with a link).  C-u: always there
+  q  ask, in the review file: under the item, test step or Checks at
+     point, else under the headline at point; under General discussion
+     (or with C-u anywhere) also prompts for a link.  From a source
+     buffer: the review comes first among the files when one of its
+     items covers point, and that item is the default headline
   c  copy a commit message from * Commit message
   s  in the review file: what still blocks archiving
 ")
