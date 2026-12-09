@@ -64,9 +64,9 @@ which changes none of its relative links."
 
 ;;;###autoload
 (defun mbork-human-review-visit ()
-  "Visit the live review file."
+  "Visit the live review file in the selected window."
   (interactive)
-  (pop-to-buffer (mbork-human-review--buffer)))
+  (pop-to-buffer-same-window (mbork-human-review--buffer)))
 
 (defun mbork-human-review--in-review-buffer-p ()
   (and buffer-file-name
