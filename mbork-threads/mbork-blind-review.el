@@ -158,9 +158,22 @@ Not satisfied?  Set it back to FIX instead, with a thread saying why."
     (mbork-discussion--set-keyword finding "ACCEPTED")
     (message "ACCEPTED: %s" (mbork-discussion--headline-text finding))))
 
-(defun mbork-blind-review--decide (keyword)
+(defun mbork-blind-review--read-reason (finding prompt)
+  "Read FINDING's REASON property with PROMPT, the old one as initial input.
+Set it, or remove it on empty input; return it, or nil when removed."
+  (let* ((old (org-entry-get finding "REASON"))
+         (reason (string-trim (read-string prompt old))))
+    (if (string-empty-p reason)
+        (progn (org-entry-delete finding "REASON")
+               nil)
+      (org-entry-put finding "REASON" reason)
+      reason)))
+
+(defun mbork-blind-review--decide (keyword &optional ask-reason)
   "Set the finding at point to KEYWORD, one of mbork's decisions.
-Refuse on a finding already settled by claude's FILED or by ACCEPTED."
+With ASK-REASON, then prompt for its REASON property; empty input leaves
+none.  Refuse on a finding already settled by claude's FILED or by
+ACCEPTED."
   (unless (mbork-blind-review-buffer-p)
     (user-error "Not in a blind-review file"))
   (let* ((finding (or (mbork-blind-review--finding-at-point)
@@ -169,19 +182,31 @@ Refuse on a finding already settled by claude's FILED or by ACCEPTED."
     (when (member state '("ACCEPTED" "FILED"))
       (user-error "Already %s; set another keyword with C-c C-t first" state))
     (mbork-discussion--set-keyword finding keyword)
-    (message "%s: %s" keyword (mbork-discussion--headline-text finding))))
+    (let ((reason (and ask-reason
+                       (mbork-blind-review--read-reason
+                        finding (format "%s, reason (empty: none): " keyword)))))
+      (message "%s: %s%s" keyword (mbork-discussion--headline-text finding)
+               (if reason (format " -- %s" reason) "")))))
 
 ;;;###autoload
 (defun mbork-blind-review-wontfix ()
   "Mark the finding at point WONTFIX: valid, but not to be fixed.
-Say why with `mbork-blind-review-reason'."
+Then prompt for the REASON property; empty input leaves none."
   (interactive)
-  (mbork-blind-review--decide "WONTFIX"))
+  (mbork-blind-review--decide "WONTFIX" t))
+
+;;;###autoload
+(defun mbork-blind-review-invalid ()
+  "Mark the finding at point INVALID: the finding is wrong.
+Then prompt for the REASON property; empty input leaves none."
+  (interactive)
+  (mbork-blind-review--decide "INVALID" t))
 
 ;;;###autoload
 (defun mbork-blind-review-later ()
   "Mark the finding at point LATER: valid, not now; claude files it.
-Say why with `mbork-blind-review-reason'."
+No REASON prompt, the backlog entry says enough; `mbork-blind-review-reason'
+sets one anyway."
   (interactive)
   (mbork-blind-review--decide "LATER"))
 
@@ -196,13 +221,10 @@ slip; later reviews read it when they meet the same finding again."
     (user-error "Not in a blind-review file"))
   (let* ((finding (or (mbork-blind-review--finding-at-point)
                       (user-error "Not inside a finding")))
-         (old (org-entry-get finding "REASON"))
-         (reason (string-trim (read-string "Reason: " old))))
-    (if (string-empty-p reason)
-        (progn (org-entry-delete finding "REASON")
-               (message "REASON removed"))
-      (org-entry-put finding "REASON" reason)
-      (message "REASON: %s" reason))))
+         (reason (mbork-blind-review--read-reason finding "Reason: ")))
+    (if reason
+        (message "REASON: %s" reason)
+      (message "REASON removed"))))
 
 (defun mbork-blind-review--filed-p (finding)
   "Non-nil when FINDING's body has a `Backlog' line saying where it went."
@@ -428,6 +450,7 @@ not yet accepted), and the share of decided findings that were INVALID."
           ("f" "fix this finding" mbork-blind-review-fix)
           ("k" "accept the fix" mbork-blind-review-accept)
           ("W" "won't fix" mbork-blind-review-wontfix)
+          ("I" "invalid" mbork-blind-review-invalid)
           ("L" "later" mbork-blind-review-later)
           ("R" "reason" mbork-blind-review-reason)])
  :help "\
@@ -440,13 +463,15 @@ Blind review (in mbork.local/blind-reviews/*.org)
      for one (default: the recommended one) and sets CHOICE.  Also on a FIXED one whose fix is not
      good enough (say why in a thread)
   k  accept the fix of the FIXED finding at point: ACCEPTED
-  W  mark the finding at point WONTFIX
+  W  mark the finding at point WONTFIX, then prompt for its REASON
+     (empty input: none)
+  I  mark the finding at point INVALID, then prompt for its REASON
+     (empty input: none)
   L  mark the finding at point LATER (valid, not now): claude files it
      in the backlog on the next /ping-pong and sets FILED
   R  set the REASON property of the finding at point: why it is WONTFIX,
      INVALID or LATER.  Empty input removes it
-  INVALID with C-c C-t.  FIXED is claude's; the review is settled once
-  every fix is ACCEPTED.
+  FIXED is claude's; the review is settled once every fix is ACCEPTED.
 ")
 
 (provide 'mbork-blind-review)
