@@ -23,7 +23,8 @@
 ;;   or, from a source buffer, about point.  When done, C-c r g saves the
 ;;   file and copies "/ping-pong <file>": paste it at the *start* of a
 ;;   message to Claude Code, which runs slash commands only there.
-;;   C-c r w lists the threads waiting on you in every file.
+;;   C-c r w lists what waits on you in every file: threads, and a
+;;   blind review's undecided and fixed findings.
 ;;
 ;; - A human review (mbork.local/human-reviews/human-review.org): C-c r v
 ;;   visits it from anywhere in the repository; C-c r n opens the next unread item

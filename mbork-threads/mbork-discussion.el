@@ -1008,6 +1008,10 @@ Keys:
             a function, called in the file's buffer, returning the items
             besides TO-CLAUDE threads that wait on claude, as
             (MARKER . LABEL) -- a blind review's FIX findings, say;
+  :mbork-waiting
+            a list of the keywords that, in this workflow's files, mark
+            items waiting on mbork besides TO-MBORK threads -- listed by
+            `mbork-discussion-agenda';
   :menu     a list of transient columns (vectors) for the review menu,
             each with its own :if predicate;
   :across   a list of transient suffixes for the menu's `Across files'
@@ -1173,19 +1177,44 @@ report, 0 when clear."
       (princ "Threads: all settled\n"))
     (kill-emacs (if any 1 0))))
 
+(defun mbork-discussion--mbork-waiting-keywords ()
+  "Every keyword some workflow lists in :mbork-waiting, without repeats."
+  (seq-uniq (seq-mapcat (lambda (w) (plist-get w :mbork-waiting))
+                        mbork-discussion-workflows)))
+
+(defun mbork-discussion--agenda-skip ()
+  "Skip a headline whose keyword waits on mbork only in other workflows' files.
+An `org-agenda-skip-function': keep TO-MBORK threads everywhere, and a
+headline in a workflow's :mbork-waiting keyword only in that workflow's
+file.  Return nil to keep the headline, else where to continue."
+  (let ((keyword (org-get-todo-state)))
+    (unless (or (equal keyword "TO-MBORK")
+                (seq-some (lambda (w)
+                            (and (member keyword (plist-get w :mbork-waiting))
+                                 (funcall (plist-get w :file-p))))
+                          mbork-discussion-workflows))
+      (save-excursion (or (outline-next-heading) (point-max))))))
+
 ;;;###autoload
 (defun mbork-discussion-agenda (&optional to-claude)
-  "List the threads waiting on mbork in every discussion file of the repo.
-That is, TO-MBORK threads; with prefix argument TO-CLAUDE, the ones
-waiting on claude (TO-CLAUDE and AGREED).  The files are those under the
-repository's private directory; refreshing the agenda with g keeps to
-them."
+  "List what waits on mbork in every discussion file of the repo.
+That is, TO-MBORK threads, plus whatever each workflow lists in
+:mbork-waiting, in that workflow's files only (a blind review's
+undecided and fixed findings, say).  With prefix argument TO-CLAUDE, the
+threads waiting on claude instead (TO-CLAUDE and AGREED).  The files are
+those under the repository's private directory; refreshing the agenda
+with g keeps to them."
   (interactive "P")
-  (let* ((keyword (if to-claude "TO-CLAUDE|AGREED" "TO-MBORK"))
+  (let* ((keywords (if to-claude
+                       '("TO-CLAUDE" "AGREED")
+                     (cons "TO-MBORK" (mbork-discussion--mbork-waiting-keywords))))
          (files (mbork-discussion--files))
          (org-agenda-custom-commands
-          `(("r" ,(format "%s threads" keyword) todo ,keyword
-             ((org-agenda-files ',files))))))
+          `(("r" ,(if to-claude "Waiting on claude" "Waiting on mbork")
+             todo ,(string-join keywords "|")
+             ((org-agenda-files ',files)
+              (org-agenda-skip-function
+               ',(and (not to-claude) #'mbork-discussion--agenda-skip)))))))
     (org-agenda nil "r")))
 
 ;;;; The review menu
@@ -1221,8 +1250,9 @@ Ask
      point) and the headline it goes under, and links back to point
 
 Across files (anywhere in a repository with a private directory)
-  w  an agenda of the TO-MBORK threads in every discussion file of the
-     repo.  C-u: the ones waiting on claude (TO-CLAUDE, AGREED)
+  w  an agenda of what waits on you in every discussion file of the
+     repo: TO-MBORK threads, and the items a review adds (below).
+     C-u: the threads waiting on claude (TO-CLAUDE, AGREED)
   v  visit mbork.local/human-reviews/human-review.org, when it exists
   b  visit the newest blind review, when there is one
 

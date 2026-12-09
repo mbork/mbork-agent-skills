@@ -442,6 +442,7 @@ not yet accepted), and the share of decided findings that were INVALID."
  :lint #'mbork-blind-review--lint
  :state #'mbork-blind-review--state
  :claude-waiting #'mbork-blind-review--claude-waiting
+ :mbork-waiting '("TODO" "FIXED")
  :across '(("b" "newest blind review" mbork-blind-review-visit-newest
             :if mbork-blind-review--newest))
  :next (lambda (backward _arg) (mbork-blind-review--goto-next backward))
@@ -458,6 +459,7 @@ Blind review (in mbork.local/blind-reviews/*.org)
   n  next: unread answer (TO-MBORK) first, else the next undecided
      (TODO) finding, whose link opens in the other window
   p  previous: the same, backwards
+  w  (anywhere) also lists every blind review's TODO and FIXED findings
   f  mark the finding at point FIX: claude fixes it on the next
      /ping-pong and sets FIXED.  With several fixes on offer, prompts
      for one (default: the recommended one) and sets CHOICE.  Also on a FIXED one whose fix is not
