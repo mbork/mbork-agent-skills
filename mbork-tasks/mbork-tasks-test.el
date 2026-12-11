@@ -435,6 +435,78 @@
     (with-temp-file "notes/T9.org" (insert "* Current\n* History\n"))
     (should (equal (mbork-tasks-test--ok "lint") "notes/T9.org:1: warning: notes of no task\n"))))
 
+;;;; Committing
+
+(defconst mbork-tasks-test--git-env
+  '("GIT_AUTHOR_NAME=t" "GIT_AUTHOR_EMAIL=t@t" "GIT_COMMITTER_NAME=t" "GIT_COMMITTER_EMAIL=t@t"
+    "GIT_CONFIG_GLOBAL=/dev/null")
+  "A Git identity for the tests, and no global configuration.")
+
+(defun mbork-tasks-test--output (program &rest args)
+  "The output of PROGRAM run with ARGS."
+  (with-temp-buffer
+    (apply #'call-process program nil t nil args)
+    (buffer-string)))
+
+(ert-deftest mbork-tasks-test-commit-to-rcs ()
+  (mbork-tasks-test--in-dir
+    (should (file-exists-p "RCS/TODO.org,v"))
+    (mbork-tasks-test--ok "add" "A task")
+    (should (string-match-p "total revisions: 2"
+                            (mbork-tasks-test--output "rlog" "-h" "BACKLOG.org")))
+    (should (string-match-p "Added T1 to BACKLOG.org"
+                            (mbork-tasks-test--output "rlog" "BACKLOG.org")))
+    (mbork-tasks-test--ok "wrap" "T1" (mbork-tasks-test--write-text "Next.\n"))
+    (should (file-exists-p "notes/RCS/T1.org,v"))
+    (should (equal mbork-tasks-test--stderr ""))))
+
+(ert-deftest mbork-tasks-test-commit-to-git ()
+  (let* ((dir (file-name-as-directory (make-temp-file "mbork-tasks-team" t)))
+         (default-directory dir)
+         (process-environment (append mbork-tasks-test--git-env '("MBORK_TASKS_USER")
+                                      process-environment)))
+    (unwind-protect
+        (cl-letf (((symbol-function 'user-login-name) (lambda (&rest _) "tester")))
+          (call-process "git" nil nil nil "init" "--quiet")
+          (with-temp-file "unrelated.txt" (insert "staged, not ours\n"))
+          (call-process "git" nil nil nil "add" "unrelated.txt")
+          (mbork-tasks-test--ok "init" dir)
+          (should-not (file-exists-p "RCS"))
+          (mbork-tasks-test--ok "add" "A task")
+          (should (equal (mbork-tasks-test--output "git" "log" "--format=%s")
+                         (format "Added T1 to BACKLOG.org\n%s %s\n"
+                                 "Created TODO.org, BACKLOG.org, CLOSED.org in"
+                                 (abbreviate-file-name dir))))
+          ;; Only the task files were committed.
+          (should (equal (mbork-tasks-test--output "git" "status" "--short")
+                         "A  unrelated.txt\n"))
+          (let ((path (expand-file-name "TODO.org" dir)))
+            (with-temp-file path
+              (insert-file-contents path)
+              (re-search-forward "^\\* Tasks\n")
+              (insert "Hand-written note under Tasks.\n")))
+          (mbork-tasks-test--ok "commit" "Note" "by" "hand")
+          (should (equal (mbork-tasks-test--output "git" "log" "-1" "--format=%s")
+                         "Note by hand\n")))
+      (delete-directory dir t))))
+
+(ert-deftest mbork-tasks-test-no-commit-inside-a-project ()
+  (let* ((root (file-name-as-directory (make-temp-file "mbork-tasks-repo" t)))
+         (default-directory root)
+         (process-environment (append mbork-tasks-test--git-env '("MBORK_TASKS_USER")
+                                      process-environment)))
+    (unwind-protect
+        (cl-letf (((symbol-function 'user-login-name) (lambda (&rest _) "tester")))
+          (call-process "git" nil nil nil "init" "--quiet")
+          (mbork-tasks-test--ok "init")
+          (should (string-match-p "Git does not ignore" mbork-tasks-test--stderr))
+          (delete-directory "tester.local/tasks/RCS" t)
+          (mbork-tasks-test--ok "add" "A task")
+          (should (string-match-p "not committed" mbork-tasks-test--stderr))
+          (should (string-match-p "does not have any commits yet"
+                                  (mbork-tasks-test--output "git" "log"))))
+      (delete-directory root t))))
+
 ;;;; The CLI
 
 (ert-deftest mbork-tasks-test-cli-wrapper ()

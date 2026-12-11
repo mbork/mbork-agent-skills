@@ -717,12 +717,77 @@ Return the position of its headline."
          start)))))
 
 (defun mbork-tasks--write (format-string &rest args)
-  "Write back what the command changed, and report FORMAT-STRING with ARGS.
-Warn on stderr when TODO.org is now over the WIP limit."
-  (mbork-tasks--save)
-  (mbork-tasks--out "%s" (apply #'format format-string args))
-  (dolist (finding (mbork-tasks--lint-wip))
-    (mbork-tasks--err "warning: TODO.org: %s" (nth 3 finding))))
+  "Write back what the command changed, report FORMAT-STRING with ARGS, commit.
+The report is the commit message.  Warn on stderr when TODO.org is now
+over the WIP limit."
+  (let ((report (apply #'format format-string args)))
+    (mbork-tasks--save)
+    (mbork-tasks--out "%s" report)
+    (mbork-tasks--commit (reverse mbork-tasks--written) report)
+    (dolist (finding (mbork-tasks--lint-wip))
+      (mbork-tasks--err "warning: TODO.org: %s" (nth 3 finding)))))
+
+;;;; Committing
+
+;; Every write is committed at once, to the version control the task
+;; directory's layout implies: RCS when it has an RCS/ subdirectory (a
+;; personal task directory, inside a git-ignored *.local), Git when it is
+;; the top of a Git work tree (a team's task repository).  Anything else,
+;; task files inside a project's own work tree in particular, is not
+;; committed: a commit there would land in the middle of someone's work.
+;; Nothing is ever pulled or pushed.
+
+(defun mbork-tasks--git-top-p (dir)
+  "Non-nil when DIR is the top of a Git work tree."
+  (let* ((default-directory dir)
+         (top (mbork-tasks--git "rev-parse" "--show-toplevel")))
+    (and top (file-equal-p top dir))))
+
+(defun mbork-tasks--vcs (dir)
+  "The version control of the task directory DIR: `rcs', `git' or nil."
+  (cond ((file-directory-p (expand-file-name "RCS" dir)) 'rcs)
+        ((mbork-tasks--git-top-p dir) 'git)))
+
+(defun mbork-tasks--call (program &rest args)
+  "Run PROGRAM with ARGS; return nil on success.
+On failure, return its output, or why it could not run."
+  (with-temp-buffer
+    (condition-case err
+        (unless (eq 0 (apply #'call-process program nil t nil args))
+          (string-trim (buffer-string)))
+      (file-missing (error-message-string err)))))
+
+(defun mbork-tasks--rcs-ci (path message)
+  "Check PATH in to RCS with MESSAGE, keeping it locked and editable."
+  (make-directory (expand-file-name "RCS" (file-name-directory path)) t)
+  (let ((failure (mbork-tasks--call "ci" "-l" "-q" (concat "-m" message)
+                                    (concat "-t-" message) path)))
+    (when failure
+      (mbork-tasks--err "warning: RCS check-in of %s failed: %s"
+                        (file-relative-name path) failure))))
+
+(defun mbork-tasks--git-commit (dir paths message)
+  "Commit PATHS, and nothing else, in the Git repository DIR with MESSAGE."
+  (let* ((default-directory dir)
+         (relative (mapcar (lambda (path) (file-relative-name path dir)) paths))
+         (failure (or (apply #'mbork-tasks--call "git" "add" "--all" "--" relative)
+                      (and (apply #'mbork-tasks--call "git" "diff" "--cached" "--quiet" "--"
+                                  relative)
+                           (apply #'mbork-tasks--call "git" "commit" "--quiet" "--only"
+                                  "-m" message "--" relative)))))
+    (when failure
+      (mbork-tasks--err "warning: Git commit failed: %s" failure))))
+
+(defun mbork-tasks--commit (paths message &optional dir)
+  "Commit PATHS of the task directory DIR (the current one) with MESSAGE."
+  (let ((dir (or dir mbork-tasks--dir)))
+    (when paths
+      (pcase (mbork-tasks--vcs dir)
+        ('rcs (dolist (path paths)
+                (mbork-tasks--rcs-ci path message)))
+        ('git (mbork-tasks--git-commit dir paths message))
+        (_ (mbork-tasks--err "warning: not committed: %s has no RCS/ and is not %s"
+                             (abbreviate-file-name dir) "the top of a Git repository"))))))
 
 ;;;; States and moves
 
@@ -976,7 +1041,8 @@ STAMP and AUTHOR are nil when Current was never written."
 (defun mbork-tasks-cmd-init (args)
   "Create the three task files: in the directory in ARGS, or else in the
 repository's private directory, tasks/ -- $USER.local/ when there is
-none yet."
+none yet.  Commit them: to Git when the directory is the top of a Git
+work tree, else to RCS, creating RCS/."
   (let* ((dir (file-name-as-directory
                (if args
                    (expand-file-name (car args))
@@ -1005,8 +1071,19 @@ none yet."
                    t t))
           (let ((coding-system-for-write 'utf-8-unix))
             (write-region nil nil (expand-file-name name dir) nil 'silent)))))
-    (mbork-tasks--out "Created %s in %s" (string-join mbork-tasks-file-names ", ")
-                      (abbreviate-file-name dir))
+    (unless (mbork-tasks--git-top-p dir)
+      (make-directory (expand-file-name "RCS" dir) t)
+      (let ((default-directory dir))
+        (when (and (mbork-tasks--git "rev-parse" "--show-toplevel")
+                   (mbork-tasks--call "git" "check-ignore" "--quiet" "."))
+          (mbork-tasks--err "warning: Git does not ignore %s; %s" (abbreviate-file-name dir)
+                            "add its private directory to .git/info/exclude"))))
+    (let ((report (format "Created %s in %s" (string-join mbork-tasks-file-names ", ")
+                          (abbreviate-file-name dir))))
+      (mbork-tasks--out "%s" report)
+      (mbork-tasks--commit (mapcar (lambda (name) (expand-file-name name dir))
+                                   mbork-tasks-file-names)
+                           report dir))
     nil))
 
 (defun mbork-tasks-cmd-lint (_args)
@@ -1361,6 +1438,17 @@ the caller wrapped last."
             (princ (nth 2 notes)))
         (mbork-tasks--out "\nNo notes yet.")))))
 
+(defun mbork-tasks-cmd-commit (args)
+  "Commit hand edits of the task files and notes, once the lint passes."
+  (let ((message (string-trim (string-join args " "))))
+    (mbork-tasks--with-files
+      (mbork-tasks--require-clean)
+      (mbork-tasks--commit (append (mapcar (lambda (name) (expand-file-name name mbork-tasks--dir))
+                                           mbork-tasks-file-names)
+                                   (mbork-tasks--notes-files))
+                           (if (string-empty-p message) "Hand edits" message))
+      (mbork-tasks--out "Committed the task files"))))
+
 ;;;; The CLI
 
 (defconst mbork-tasks-commands
@@ -1381,7 +1469,8 @@ the caller wrapped last."
     ("wrap" mbork-tasks-cmd-wrap "ID FILE" "make FILE the current notes of a task")
     ("resume" mbork-tasks-cmd-resume "[ID]"
      "a task and its current notes (default: your last wrap)")
-    ("lint" mbork-tasks-cmd-lint "" "check the task files; exit 1 on errors"))
+    ("lint" mbork-tasks-cmd-lint "" "check the task files; exit 1 on errors")
+    ("commit" mbork-tasks-cmd-commit "[MESSAGE]" "lint, then commit hand edits"))
   "The commands: (NAME FUNCTION ARGUMENTS SUMMARY).")
 
 (defun mbork-tasks--usage ()
