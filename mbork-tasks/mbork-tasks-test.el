@@ -389,6 +389,52 @@
       (should (string-match-p "T1 .*(to review)" (mbork-tasks-test--ok "next"))))
     (should (equal (mbork-tasks-test--ok "next" "janek") "Nothing ready for janek\n"))))
 
+;;;; Notes
+
+(ert-deftest mbork-tasks-test-wrap-keeps-history ()
+  (mbork-tasks-test--in-dir
+    (mbork-tasks-test--ok "add" "A task")
+    (mbork-tasks-test--ok "wrap" "T1" (mbork-tasks-test--write-text "Next: tests.\n"))
+    (cl-letf (((symbol-function 'mbork-tasks--now)
+               (lambda () (encode-time '(0 0 12 11 12 2026 nil -1 nil)))))
+      (mbork-tasks-test--ok "wrap" "T1" (mbork-tasks-test--write-text "Next: ship.\n")))
+    (should (equal (mbork-tasks-test--file "notes/T1.org")
+                   (concat "#+TITLE: T1 A task\n"
+                           "* Current\n:PROPERTIES:\n"
+                           ":WRAPPED:  [2026-12-11 Fri 12:00]\n:WRAPPED_BY: tester\n"
+                           ":END:\nNext: ship.\n"
+                           "* History\n"
+                           "** [2026-12-11 Fri 10:30] tester\nNext: tests.\n")))
+    (let ((out (mbork-tasks-test--ok "resume" "T1")))
+      (should (string-match-p
+               "Current, wrapped \\[2026-12-11 Fri 12:00\\] by tester:\nNext: ship.\n\\'" out))
+      (should-not (string-match-p "tests" out)))
+    (should (equal (car (mbork-tasks-test--run "wrap" "T1"
+                                               (mbork-tasks-test--write-text "* Heading\n")))
+                   1))
+    (should (equal (car (mbork-tasks-test--run "wrap" "T1" (mbork-tasks-test--write-text ""))) 1))
+    (should-not (string-match-p "error" (mbork-tasks-test--ok "lint")))))
+
+(ert-deftest mbork-tasks-test-resume-last-wrapped ()
+  (mbork-tasks-test--in-dir
+    (mbork-tasks-test--ok "add" "One")
+    (mbork-tasks-test--ok "add" "Two")
+    (should (equal (car (mbork-tasks-test--run "resume")) 1))
+    (cl-letf (((symbol-function 'mbork-tasks--now)
+               (lambda () (encode-time '(0 0 12 11 12 2026 nil -1 nil)))))
+      (mbork-tasks-test--ok "wrap" "T2" (mbork-tasks-test--write-text "Two, later.\n")))
+    (mbork-tasks-test--ok "wrap" "T1" (mbork-tasks-test--write-text "One, earlier.\n"))
+    (should (string-prefix-p "T2 " (mbork-tasks-test--ok "resume")))
+    (should (string-match-p "One, earlier" (mbork-tasks-test--ok "resume" "T1")))
+    (mbork-tasks-test--ok "add" "Three")
+    (should (string-match-p "No notes yet" (mbork-tasks-test--ok "resume" "T3")))))
+
+(ert-deftest mbork-tasks-test-lint-orphan-notes ()
+  (mbork-tasks-test--in-dir
+    (make-directory "notes")
+    (with-temp-file "notes/T9.org" (insert "* Current\n* History\n"))
+    (should (equal (mbork-tasks-test--ok "lint") "notes/T9.org:1: warning: notes of no task\n"))))
+
 ;;;; The CLI
 
 (ert-deftest mbork-tasks-test-cli-wrapper ()

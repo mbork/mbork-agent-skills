@@ -157,8 +157,13 @@ repository's private directory."
 (defvar mbork-tasks--buffers nil
   "Alist of (FILE-NAME . BUFFER), the task files of the running command.")
 
+(defvar mbork-tasks--written nil
+  "The files the running command wrote, for the commit.")
+
 (defvar-local mbork-tasks--path nil
   "The file a task buffer was read from, and is written back to.")
+;; Re-running `org-mode' in a buffer must not lose it.
+(put 'mbork-tasks--path 'permanent-local t)
 
 (defun mbork-tasks--locked-p (file)
   "Non-nil when FILE has an Emacs lock or autosave file next to it.
@@ -204,7 +209,8 @@ is stale."
   "Run BODY with the task files of `default-directory' read into buffers."
   (declare (indent 0) (debug t))
   `(let* ((mbork-tasks--dir (mbork-tasks--directory))
-          (mbork-tasks--buffers nil))
+          (mbork-tasks--buffers nil)
+          (mbork-tasks--written nil))
      (unwind-protect
          (progn
            (dolist (name mbork-tasks-file-names)
@@ -221,14 +227,12 @@ is stale."
   (cdr (assoc name mbork-tasks--buffers)))
 
 (defun mbork-tasks--save ()
-  "Write back every modified task buffer; return the files written."
-  (let (written)
-    (dolist (entry mbork-tasks--buffers)
-      (with-current-buffer (cdr entry)
-        (when (buffer-modified-p)
-          (mbork-tasks--write-buffer)
-          (push mbork-tasks--path written))))
-    (nreverse written)))
+  "Write back every modified task buffer, adding them to `mbork-tasks--written'."
+  (dolist (entry mbork-tasks--buffers)
+    (with-current-buffer (cdr entry)
+      (when (buffer-modified-p)
+        (mbork-tasks--write-buffer)
+        (push mbork-tasks--path mbork-tasks--written)))))
 
 ;;;; Parsing tasks
 
@@ -520,11 +524,21 @@ only handle there, if there is only one."
       (push (mbork-tasks--finding "TODO.org" 1 'error "ASSIGNEE_ALL lists nobody") findings))
     (dolist (task tasks)
       (setq findings (append findings (mbork-tasks--lint-task task team ids))))
-    (setq findings (append findings (mbork-tasks--lint-ids tasks) (mbork-tasks--lint-wip)))
+    (setq findings (append findings (mbork-tasks--lint-ids tasks) (mbork-tasks--lint-wip)
+                           (mbork-tasks--lint-notes ids)))
     (seq-sort-by (lambda (finding)
-                   (+ (* 1000000 (seq-position mbork-tasks-file-names (nth 0 finding)))
+                   (+ (* 1000000 (or (seq-position mbork-tasks-file-names (nth 0 finding))
+                                     (length mbork-tasks-file-names)))
                       (nth 1 finding)))
                  #'< findings)))
+
+(defun mbork-tasks--lint-notes (ids)
+  "Findings about notes files of no task among IDS."
+  (delq nil (mapcar (lambda (path)
+                      (unless (member (file-name-base path) ids)
+                        (mbork-tasks--finding (file-relative-name path mbork-tasks--dir) 1
+                                              'warning "notes of no task")))
+                    (mbork-tasks--notes-files))))
 
 (defun mbork-tasks--format-finding (finding)
   "FINDING as FILE:LINE: SEVERITY: MESSAGE, FILE relative to the current directory."
@@ -871,6 +885,91 @@ NOTE is nil when the entry has none."
 (defun mbork-tasks--notes-file (id)
   "The notes file of the task ID."
   (expand-file-name (concat "notes/" id ".org") mbork-tasks--dir))
+
+;;;; Notes
+
+;; A task's notes file, notes/<ID>.org, has two sections.  * Current is
+;; the state of mind now -- next step, open questions, live decisions --
+;; with WRAPPED and WRAPPED_BY saying when and by whom it was written; each
+;; wrap replaces it.  * History holds every earlier Current, newest first,
+;; under a headline with its stamp and author.
+
+(defun mbork-tasks--notes-skeleton (task)
+  "The text of a new notes file for TASK."
+  (format "#+TITLE: %s %s\n* Current\n* History\n"
+          (plist-get task :id) (plist-get task :title)))
+
+(defun mbork-tasks--notes-current ()
+  "The Current section of the notes buffer: (STAMP AUTHOR TEXT), or nil.
+STAMP and AUTHOR are nil when Current was never written."
+  (let ((bounds (mbork-tasks--section-bounds "Current")))
+    (when bounds
+      (org-with-wide-buffer
+       (goto-char (car bounds))
+       (let ((stamp (org-entry-get nil "WRAPPED"))
+             (author (org-entry-get nil "WRAPPED_BY"))
+             (text (buffer-substring-no-properties
+                    (progn (org-end-of-meta-data t) (min (point) (cdr bounds)))
+                    (cdr bounds))))
+         (list stamp author text))))))
+
+(defun mbork-tasks--wrap-notes (task text me)
+  "Make TEXT the Current of TASK's notes, by ME; keep the old one in History."
+  (let* ((path (mbork-tasks--notes-file (plist-get task :id)))
+         (buffer (mbork-tasks--read-file path)))
+    (unwind-protect
+        (with-current-buffer buffer
+          (when (= (buffer-size) 0)
+            (insert (mbork-tasks--notes-skeleton task))
+            (org-mode))
+          (pcase-let ((`(,stamp ,author ,old) (or (mbork-tasks--notes-current)
+                                                  (mbork-tasks--fail 1 "%s has no * Current"
+                                                                     path))))
+            (when stamp
+              (let ((history (or (mbork-tasks--section-bounds "History")
+                                 (mbork-tasks--fail 1 "%s has no * History" path))))
+                (goto-char (car history))
+                (forward-line 1)
+                (insert "** " stamp " " (or author "?") "\n" old)
+                (unless (bolp)
+                  (insert "\n")))))
+          (let ((current (mbork-tasks--section-bounds "Current")))
+            (delete-region (car current) (cdr current))
+            (goto-char (car current))
+            (insert "* Current\n:PROPERTIES:\n"
+                    (format org-property-format ":WRAPPED:" (mbork-tasks--stamp)) "\n"
+                    (format org-property-format ":WRAPPED_BY:" me) "\n"
+                    ":END:\n" text))
+          (make-directory (file-name-directory path) t)
+          (mbork-tasks--write-buffer)
+          (push path mbork-tasks--written))
+      (kill-buffer buffer))))
+
+(defun mbork-tasks--read-notes (path)
+  "The Current of the notes file PATH: (STAMP AUTHOR TEXT), or nil."
+  (when (file-exists-p path)
+    (let ((buffer (mbork-tasks--read-file path)))
+      (unwind-protect
+          (with-current-buffer buffer
+            (mbork-tasks--notes-current))
+        (kill-buffer buffer)))))
+
+(defun mbork-tasks--notes-files ()
+  "The notes files of the task directory."
+  (let ((dir (expand-file-name "notes" mbork-tasks--dir)))
+    (and (file-directory-p dir)
+         (directory-files dir t "\\`[^.#].*\\.org\\'"))))
+
+(defun mbork-tasks--last-wrapped (me)
+  "The ID of the task whose notes ME wrapped most recently, or nil."
+  (let (best best-stamp)
+    (dolist (path (mbork-tasks--notes-files))
+      (pcase-let ((`(,stamp ,author ,_) (mbork-tasks--read-notes path)))
+        (when (and stamp (equal author me)
+                   (or (null best-stamp) (string> stamp best-stamp)))
+          (setq best (file-name-base path)
+                best-stamp stamp))))
+    best))
 
 ;;;; Commands
 
@@ -1223,6 +1322,45 @@ counts, and how many lint findings there are."
             (mbork-tasks--out "%s  (%s)" (mbork-tasks--task-line (car entry))
                               (cdr entry))))))))
 
+(defun mbork-tasks-cmd-wrap (args)
+  "Make a file the Current of a task's notes, keeping the old one in History."
+  (unless (= (length args) 2)
+    (mbork-tasks--fail 1 "usage: mbork-tasks wrap ID FILE"))
+  (let ((file (expand-file-name (nth 1 args))))
+    (mbork-tasks--with-files
+      (mbork-tasks--require-clean)
+      (let ((task (mbork-tasks--find (car args)))
+            (text (mbork-tasks--read-text-file file "notes"))
+            (me (mbork-tasks--identity)))
+        (when (string-empty-p text)
+          (mbork-tasks--fail 1 "%s is empty; nothing to wrap" file))
+        (mbork-tasks--wrap-notes task text me)
+        (mbork-tasks--write "Wrapped %s in %s" (plist-get task :id)
+                            (file-relative-name (mbork-tasks--notes-file
+                                                 (plist-get task :id))))))))
+
+(defun mbork-tasks-cmd-resume (args)
+  "Print a task and the Current of its notes: the task given, or the one
+the caller wrapped last."
+  (when (cdr args)
+    (mbork-tasks--fail 1 "usage: mbork-tasks resume [ID]"))
+  (mbork-tasks--with-files
+    (let* ((id (if args
+                   (mbork-tasks--normalize-id (car args))
+                 (let ((me (mbork-tasks--identity)))
+                   (or (mbork-tasks--last-wrapped me)
+                       (mbork-tasks--fail 1 "%s has wrapped no task yet" me)))))
+           (task (mbork-tasks--find id))
+           (notes (mbork-tasks--read-notes (mbork-tasks--notes-file id))))
+      (mbork-tasks--out "%s  (%s)" (mbork-tasks--task-line task) (mbork-tasks--where task))
+      (mbork-tasks--out "\nDescription:")
+      (princ (mbork-tasks--body task))
+      (if (nth 0 notes)
+          (progn
+            (mbork-tasks--out "\nCurrent, wrapped %s by %s:" (nth 0 notes) (nth 1 notes))
+            (princ (nth 2 notes)))
+        (mbork-tasks--out "\nNo notes yet.")))))
+
 ;;;; The CLI
 
 (defconst mbork-tasks-commands
@@ -1240,6 +1378,9 @@ counts, and how many lint findings there are."
     ("demote" mbork-tasks-cmd-demote "ID" "move a task from TODO.org to the backlog")
     ("status" mbork-tasks-cmd-status "" "the board: TODO.org by state, counts, lint")
     ("next" mbork-tasks-cmd-next "[-n N] [WHO]" "the next N tasks (3), and why each")
+    ("wrap" mbork-tasks-cmd-wrap "ID FILE" "make FILE the current notes of a task")
+    ("resume" mbork-tasks-cmd-resume "[ID]"
+     "a task and its current notes (default: your last wrap)")
     ("lint" mbork-tasks-cmd-lint "" "check the task files; exit 1 on errors"))
   "The commands: (NAME FUNCTION ARGUMENTS SUMMARY).")
 
