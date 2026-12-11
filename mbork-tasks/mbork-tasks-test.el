@@ -327,6 +327,68 @@
                                     (buffer-string)))))
       (delete-directory root t))))
 
+;;;; Status and next
+
+(defun mbork-tasks-test--board ()
+  "Build a board: tasks in every open state, a blocked one, a backlog."
+  (dolist (title '("Review me" "Waiting" "Rework" "Backlog one" "Backlog two"))
+    (mbork-tasks-test--ok "add" title))
+  (mbork-tasks-test--ok "add" "--todo" "Plain")
+  (mbork-tasks-test--ok "add" "--todo" "--priority" "A" "Urgent")
+  (mbork-tasks-test--ok "add" "--todo" "--blocked-by" "T7" "Blocked")
+  (mbork-tasks-test--ok "state" "T1" "started")
+  (mbork-tasks-test--ok "state" "T1" "in-review")
+  (mbork-tasks-test--ok "state" "T2" "started")
+  (mbork-tasks-test--ok "state" "T2" "waiting" "Key from Bob")
+  (mbork-tasks-test--ok "state" "T3" "started")
+  (mbork-tasks-test--ok "state" "T3" "in-review")
+  (mbork-tasks-test--ok "state" "T3" "started" "Fix naming"))
+
+(ert-deftest mbork-tasks-test-status ()
+  (mbork-tasks-test--in-dir
+    (mbork-tasks-test--board)
+    (let ((out (mbork-tasks-test--ok "status")))
+      (should (string-prefix-p "TODO.org: 6 of at most 6 tasks\n" out))
+      (should (string-match-p (concat "T3 +STARTED.*\n.*T1 +IN-REVIEW.*\n"
+                                      ".*T2 +WAITING .*Waiting  (waiting: Key from Bob)\n"
+                                      ".*T6 +TODO.*\n.*T7 +TODO.*\n"
+                                      ".*T8 +TODO .*Blocked  (blocked by T7)\n")
+                              out))
+      (should (string-match-p "BACKLOG.org: 2 tasks; CLOSED.org: 0 tasks" out)))))
+
+(ert-deftest mbork-tasks-test-next ()
+  (mbork-tasks-test--in-dir
+    (mbork-tasks-test--board)
+    (should (equal (mapcar (lambda (line) (car (split-string line)))
+                           (split-string (mbork-tasks-test--ok "next" "-n" "10") "\n" t))
+                   '("T3" "T1" "T7" "T6" "T4" "T5")))
+    (should (string-match-p "T3 .*(rework: Fix naming)" (mbork-tasks-test--ok "next" "-n" "1")))
+    (should (= 3 (length (split-string (mbork-tasks-test--ok "next") "\n" t))))
+    ;; A deadline comes before any priority.
+    (mbork-tasks-test--ok "set" "T6" "deadline" "2027-01-10")
+    (should (equal (mapcar (lambda (line) (car (split-string line)))
+                           (split-string (mbork-tasks-test--ok "next" "-n" "10") "\n" t))
+                   '("T3" "T1" "T6" "T7" "T4" "T5")))
+    (should (equal (car (mbork-tasks-test--run "next" "-n" "0")) 1))))
+
+(ert-deftest mbork-tasks-test-next-in-a-team ()
+  (mbork-tasks-test--in-dir
+    (dolist (name mbork-tasks-file-names)
+      (let ((path (expand-file-name name dir)))
+        (with-temp-file path
+          (insert-file-contents path)
+          (re-search-forward "ASSIGNEE_ALL tester")
+          (replace-match "ASSIGNEE_ALL tester janek"))))
+    (let ((process-environment (cons "MBORK_TASKS_USER=janek" process-environment)))
+      (mbork-tasks-test--ok "add" "--todo" "Janek's")
+      (mbork-tasks-test--ok "state" "T1" "started")
+      (mbork-tasks-test--ok "state" "T1" "in-review"))
+    (should (equal (car (mbork-tasks-test--run "next")) 1))
+    (should (string-match-p "MBORK_TASKS_USER" mbork-tasks-test--stderr))
+    (let ((process-environment (cons "MBORK_TASKS_USER=tester" process-environment)))
+      (should (string-match-p "T1 .*(to review)" (mbork-tasks-test--ok "next"))))
+    (should (equal (mbork-tasks-test--ok "next" "janek") "Nothing ready for janek\n"))))
+
 ;;;; The CLI
 
 (ert-deftest mbork-tasks-test-cli-wrapper ()

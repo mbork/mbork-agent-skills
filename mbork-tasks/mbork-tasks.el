@@ -835,6 +835,34 @@ assignee, title."
           (or (mbork-tasks--prop task "ASSIGNEE") "-")
           (plist-get task :title)))
 
+(defun mbork-tasks--last-log (task)
+  "The newest state change in TASK's LOGBOOK: (NEW OLD NOTE), or nil.
+NOTE is nil when the entry has none."
+  (mbork-tasks--at task
+    (let ((end (save-excursion (org-end-of-subtree t t) (point))))
+      (when (re-search-forward "^[ \t]*:LOGBOOK:[ \t]*$" end t)
+        (forward-line 1)
+        (when (looking-at (concat "^- State \"\\([^\"]+\\)\" +from \"\\([^\"]*\\)\" +"
+                                  "\\[[^]]+\\]\\( \\\\\\\\\\)?$"))
+          (let ((new (match-string-no-properties 1))
+                (old (match-string-no-properties 2))
+                (has-note (match-beginning 3))
+                lines)
+            (forward-line 1)
+            (while (and has-note (looking-at "^  \\(.*\\)$"))
+              (push (match-string-no-properties 1) lines)
+              (forward-line 1))
+            (list new old (and lines (string-join (nreverse lines) "\n")))))))))
+
+(defun mbork-tasks--open-blockers (task tasks)
+  "The IDs in TASK's BLOCKED_BY that name a task among TASKS not closed yet."
+  (seq-filter (lambda (id)
+                (seq-some (lambda (other)
+                            (and (equal (plist-get other :id) id)
+                                 (member (plist-get other :state) mbork-tasks-open-states)))
+                          tasks))
+              (split-string (or (mbork-tasks--prop task "BLOCKED_BY") ""))))
+
 (defun mbork-tasks--subtree-text (task)
   "The whole Org text of TASK."
   (mbork-tasks--at task
@@ -1085,6 +1113,116 @@ An empty or missing value removes it."
       (mbork-tasks--write "Demoted %s to BACKLOG.org%s" (plist-get task :id)
                           (if (equal old "TODO") "" (format " (%s -> TODO)" old))))))
 
+(defun mbork-tasks-cmd-status (args)
+  "Print the board: the tasks of TODO.org by state, the other files'
+counts, and how many lint findings there are."
+  (when args
+    (mbork-tasks--fail 1 "usage: mbork-tasks status"))
+  (mbork-tasks--with-files
+    (let* ((tasks (mbork-tasks--all-tasks))
+           (current (mbork-tasks--file-tasks "TODO.org"))
+           (findings (mbork-tasks--lint))
+           (errors (length (mbork-tasks--errors findings))))
+      (mbork-tasks--out "TODO.org: %d of at most %d tasks" (length current)
+                        (mbork-tasks--wip-limit))
+      (dolist (state '("STARTED" "IN-REVIEW" "WAITING" "TODO"))
+        (dolist (task current)
+          (when (equal (plist-get task :state) state)
+            (let ((blockers (mbork-tasks--open-blockers task tasks))
+                  (log (mbork-tasks--last-log task))
+                  remarks)
+              (when (and (equal state "WAITING") (nth 2 log))
+                (push (concat "waiting: " (car (split-string (nth 2 log) "\n"))) remarks))
+              (when blockers
+                (push (concat "blocked by " (string-join blockers " ")) remarks))
+              (mbork-tasks--out "  %s%s" (mbork-tasks--task-line task)
+                                (if remarks
+                                    (format "  (%s)" (string-join (nreverse remarks) "; "))
+                                  ""))))))
+      (mbork-tasks--out "BACKLOG.org: %d tasks; CLOSED.org: %d tasks"
+                        (length (mbork-tasks--file-tasks "BACKLOG.org"))
+                        (length (mbork-tasks--file-tasks "CLOSED.org")))
+      (when findings
+        (mbork-tasks--out "Lint: %d error(s), %d warning(s); see `mbork-tasks lint'"
+                          errors (- (length findings) errors))))))
+
+(defun mbork-tasks--todo-order (tasks)
+  "TASKS sorted by deadline, then priority, then position in their file."
+  (seq-sort-by (lambda (task)
+                 (let ((deadline (mbork-tasks--at task (org-entry-get nil "DEADLINE"))))
+                   (list (if deadline
+                             (float-time (org-time-string-to-time deadline))
+                           1.0e+INF)
+                         (or (plist-get task :priority) org-priority-default)
+                         (plist-get task :pos))))
+               (lambda (a b)
+                 (cond ((/= (nth 0 a) (nth 0 b)) (< (nth 0 a) (nth 0 b)))
+                       ((/= (nth 1 a) (nth 1 b)) (< (nth 1 a) (nth 1 b)))
+                       (t (< (nth 2 a) (nth 2 b)))))
+               tasks))
+
+(defun mbork-tasks--next (me count)
+  "The next COUNT tasks for ME, each as (TASK . REASON)."
+  (let* ((tasks (mbork-tasks--all-tasks))
+         (solo (<= (length (mbork-tasks--assignees)) 1))
+         (ready (seq-filter (lambda (task)
+                              (and (member (plist-get task :state) mbork-tasks-open-states)
+                                   (not (mbork-tasks--open-blockers task tasks))
+                                   (member (mbork-tasks--prop task "ASSIGNEE") (list nil me))))
+                            tasks))
+         (in-file (lambda (file state)
+                    (seq-filter (lambda (task)
+                                  (and (equal (plist-get task :file) file)
+                                       (equal (plist-get task :state) state)))
+                                ready)))
+         (started (funcall in-file "TODO.org" "STARTED"))
+         (rework (seq-filter (lambda (task)
+                               (equal (cadr (mbork-tasks--last-log task)) "IN-REVIEW"))
+                             started))
+         ;; To review: alone, your own tasks (the agent wrote them); in a
+         ;; team, the others'.
+         (review (seq-filter (lambda (task)
+                               (and (equal (plist-get task :state) "IN-REVIEW")
+                                    (or solo (not (equal (mbork-tasks--prop task "ASSIGNEE")
+                                                         me)))))
+                             tasks))
+         (result
+          (append
+           (mapcar (lambda (task)
+                     (let ((note (nth 2 (mbork-tasks--last-log task))))
+                       (cons task (if note
+                                      (concat "rework: " (car (split-string note "\n")))
+                                    "rework after review"))))
+                   rework)
+           (mapcar (lambda (task) (cons task "to review")) review)
+           (mapcar (lambda (task) (cons task "in progress"))
+                   (seq-difference started rework))
+           (mapcar (lambda (task) (cons task "next in TODO.org"))
+                   (mbork-tasks--todo-order (funcall in-file "TODO.org" "TODO")))
+           (mapcar (lambda (task) (cons task "backlog"))
+                   (mbork-tasks--todo-order (funcall in-file "BACKLOG.org" "TODO"))))))
+    (seq-take result count)))
+
+(defun mbork-tasks-cmd-next (args)
+  "Print the next tasks to work on, and why each was chosen."
+  (pcase-let* ((`(,options . ,positional) (mbork-tasks--parse-options args '("-n")))
+               (count-string (or (cdr (assoc "-n" options)) "3")))
+    (unless (string-match-p "\\`[1-9][0-9]*\\'" count-string)
+      (mbork-tasks--fail 1 "-n needs a positive number, not %s" count-string))
+    (when (cdr positional)
+      (mbork-tasks--fail 1 "usage: mbork-tasks next [-n N] [WHO]"))
+    (mbork-tasks--with-files
+      (let* ((me (or (car positional) (mbork-tasks--identity)))
+             (next (progn
+                     (unless (member me (mbork-tasks--assignees))
+                       (mbork-tasks--fail 1 "%s is not in ASSIGNEE_ALL" me))
+                     (mbork-tasks--next me (string-to-number count-string)))))
+        (if (null next)
+            (mbork-tasks--out "Nothing ready for %s" me)
+          (dolist (entry next)
+            (mbork-tasks--out "%s  (%s)" (mbork-tasks--task-line (car entry))
+                              (cdr entry))))))))
+
 ;;;; The CLI
 
 (defconst mbork-tasks-commands
@@ -1100,6 +1238,8 @@ An empty or missing value removes it."
      "change a task's state; with no state, show where it may go")
     ("promote" mbork-tasks-cmd-promote "ID" "move a task from the backlog to TODO.org")
     ("demote" mbork-tasks-cmd-demote "ID" "move a task from TODO.org to the backlog")
+    ("status" mbork-tasks-cmd-status "" "the board: TODO.org by state, counts, lint")
+    ("next" mbork-tasks-cmd-next "[-n N] [WHO]" "the next N tasks (3), and why each")
     ("lint" mbork-tasks-cmd-lint "" "check the task files; exit 1 on errors"))
   "The commands: (NAME FUNCTION ARGUMENTS SUMMARY).")
 
