@@ -1,0 +1,145 @@
+---
+name: mbork-tasks
+description: >
+  Task tracking in plain Org files -- TODO.org, BACKLOG.org,
+  CLOSED.org -- through the mbork-tasks CLI, for one person or a
+  small team and their agents.  Use when the user asks for the
+  project's status, what to work on next, to add, start, finish,
+  review, block or cancel a task, to wrap up a session ("write
+  everything down", "done for today") or to resume where the last one
+  ended; and whenever a repository has these files, at its root or in
+  a *.local/tasks/ directory.
+---
+
+# mbork-tasks
+
+Tasks live in three Org files in a task directory, and only the CLI
+writes them.  This file is the agents' manual for that CLI.
+
+`<skill-dir>` below is the directory this `SKILL.md` is in; the CLI
+is `<skill-dir>/mbork-tasks`.  Run it from anywhere in the project.
+
+## Rules
+
+- **Never write the task files yourself** -- `TODO.org`,
+  `BACKLOG.org`, `CLOSED.org`, `notes/*.org` -- not even a one-word
+  fix: every change goes through a command, which checks it, writes
+  it and commits it.  Do not read them either when a command answers
+  the question (`status`, `next`, `show`, `body`, `resume`).
+- **Prose goes through a file.**  A description or a hand-off is
+  written to a fresh temporary file (`mktemp`), whose path is passed
+  to the command; never put prose on the command line.
+- **`DONE` and `CANCELED` only when the human says so**, never on
+  your own initiative, however finished the work looks: the human
+  reviews it first.
+- **Relay the output verbatim** when the user asks for the status or
+  the next task; it is already formatted for them.
+- **Exit codes.**  0 is success; 1 is a refused command or lint
+  errors -- show them, and do not work around them; 2 means a task
+  file has unsaved changes in Emacs: ask the user to save it, then run
+  the command again.  A warning on stderr (the WIP limit, a commit
+  that did not happen) is worth passing on.
+- **Lint errors are the human's to fix** when they come from a hand
+  edit or a merge; suggest the command that fixes them (`set`,
+  `renumber`), or a hand edit for them to make.
+
+## The files
+
+- `TODO.org`: the work at hand, at most k(n+1) tasks for a team of n
+  (k = 3: six tasks for one person), in any open state.
+- `BACKLOG.org`: everything else, all `TODO`.
+- `CLOSED.org`: `DONE` and `CANCELED` tasks.
+- `notes/<ID>.org`: a task's hand-off notes, if any.
+
+A task is a level-2 headline, `** STATE [#P] T42 Title`, with
+`CREATED`, `CREATED_BY`, and optionally `ASSIGNEE` (a human),
+`Effort` (the time a human needs to *review* the change, `H:MM`),
+`SLOC` (estimated lines changed) and `BLOCKED_BY` (task IDs).  Its
+body is the description, ending with `Done when:` and what makes the
+task done.
+
+States: `TODO` -> `STARTED` -> `IN-REVIEW` -> `DONE`, back to
+`STARTED` when a review asks for changes; `WAITING` for something
+outside the team; `CANCELED` from any open state.  `state ID` shows
+where a task may go.
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `init [DIR]` | create the task files (default: `tasks/` in the repo's `*.local/`, `$USER.local/` when none) |
+| `add [OPTIONS] TITLE` | add a task to the backlog; prints its ID |
+| `show ID` | the whole task, wherever it is |
+| `body ID` / `set-body ID FILE` | print / replace the description |
+| `set ID FIELD [VALUE]` | title, priority, tags, scheduled, deadline, or a property; no value removes it |
+| `state ID [STATE [NOTE]]` | change the state; with no state, list the allowed ones |
+| `promote ID` / `demote ID` | move between the backlog and `TODO.org` |
+| `status` | the board |
+| `next [-n N] [WHO]` | the next N tasks (3), each with its reason |
+| `wrap ID FILE` / `resume [ID]` | the session hand-off |
+| `lint` | check everything; exit 1 on errors |
+| `commit [MESSAGE]` | commit hand edits, once the lint passes |
+| `renumber ID [NEW-ID]` | fix an ID two people both used |
+| `completion bash` | the shell completion script |
+
+`add` options: `--todo` (straight to `TODO.org`), `--priority A|B|C`,
+`--assignee HANDLE`, `--effort H:MM`, `--sloc N`, `--blocked-by "T3
+T5"`, `--tags ui:db`, `--body FILE`.  A note for `state` is the rest
+of the command line; it is required for `WAITING`, `CANCELED`, and
+`STARTED` coming back from review.
+
+## What the user asks, and what to run
+
+- **"What's the status?"** -- `status`.
+- **"What next?"** -- `next`; it is deterministic, so do not second-
+  guess its order.  Offer to start the first task.
+- **"Add a task ..."** -- a title of at most 40 characters; a
+  description in a file, with the why, the what, and `Done when:`;
+  `--effort` and `--sloc` when you can estimate them; `--todo` only
+  when the user wants it done soon.
+- **Starting a task** -- `state ID STARTED`, and work on a branch
+  named after the task: `t42-short-slug`.  The task moves to
+  `TODO.org` and gets the caller as its assignee.
+- **Work ready for review** -- `state ID IN-REVIEW`; on the task's
+  branch, it records the lines actually changed.
+- **Review asked for changes** -- `state ID STARTED "the reason"`.
+- **"Mark it done"** -- `state ID DONE` (the task moves to
+  `CLOSED.org`).
+- **Changing the description** -- `body ID > "$file"`, edit the file
+  with your editing tool, `set-body ID "$file"`; for a short or new
+  description, write the file from scratch.
+
+## Session hand-off
+
+The hand-off belongs to the task: `notes/<ID>.org` has a `Current`
+section, rewritten at every wrap, and a `History` of the earlier ones,
+which the CLI keeps.  Work that is not a task stays out of it.
+
+- **"Wrap up", "write everything down", "done for today"** -- for each
+  task the session worked on, write its new `Current` to a fresh file,
+  and run `wrap ID FILE`.  `Current` replaces the old one, so carry
+  over what is still true.  Keep it short, Org markup, no headlines:
+
+  ```org
+  Next step: <the one concrete thing to do first>
+  In progress: <what is half done, with files and functions>
+  Open questions: <what needs deciding, by whom>
+  Decisions: <what was decided and why, still relevant>
+  ```
+
+  If the session worked on no task, say so; offer to add one if the
+  work deserves it.
+- **"Resume", "where were we?"** -- `resume` (the task you wrapped
+  last) or `resume ID`; summarize it in a few lines and propose the
+  next step.
+
+## Setup
+
+- One person: `init` in the project creates `$USER.local/tasks/`
+  under RCS; Git must ignore the directory (`.git/info/exclude`).
+- A team: a separate Git repository holding the task files, cloned
+  into (or symlinked as) each member's `<handle>.local/tasks/`; the
+  handles are listed in `ASSIGNEE_ALL` in the files' `Config`, and
+  each member sets `MBORK_TASKS_USER` to theirs.  Commits are
+  automatic, pulling and pushing are not.
+- Requires Emacs 30 or later (run with `emacs -Q --batch`).
