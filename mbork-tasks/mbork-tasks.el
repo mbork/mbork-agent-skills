@@ -703,9 +703,125 @@ Return the position of its headline."
          start)))))
 
 (defun mbork-tasks--write (format-string &rest args)
-  "Write back what the command changed, and report FORMAT-STRING with ARGS."
+  "Write back what the command changed, and report FORMAT-STRING with ARGS.
+Warn on stderr when TODO.org is now over the WIP limit."
   (mbork-tasks--save)
-  (mbork-tasks--out "%s" (apply #'format format-string args)))
+  (mbork-tasks--out "%s" (apply #'format format-string args))
+  (dolist (finding (mbork-tasks--lint-wip))
+    (mbork-tasks--err "warning: TODO.org: %s" (nth 3 finding))))
+
+;;;; States and moves
+
+(defconst mbork-tasks-transitions
+  '(("TODO" ("WAITING") nil)
+    ("STARTED" ("TODO" "IN-REVIEW" "WAITING") ("IN-REVIEW"))
+    ("IN-REVIEW" ("STARTED" "WAITING") nil)
+    ("WAITING" ("TODO" "STARTED" "IN-REVIEW") t)
+    ("DONE" ("STARTED" "IN-REVIEW") nil)
+    ("CANCELED" ("TODO" "STARTED" "IN-REVIEW" "WAITING") t))
+  "The allowed transitions: (TARGET SOURCES NOTE).
+NOTE says when a note is required: t always, or a list of the sources
+from which it is (STARTED from IN-REVIEW: the reviewer's reason).")
+
+(defun mbork-tasks--note-required-p (old new)
+  "Non-nil when going from state OLD to NEW requires a note."
+  (let ((note (nth 2 (assoc new mbork-tasks-transitions))))
+    (or (eq note t) (member old note))))
+
+(defun mbork-tasks--targets (old)
+  "The states a task in state OLD may go to."
+  (seq-filter (lambda (new) (member old (nth 1 (assoc new mbork-tasks-transitions))))
+              (mapcar #'car mbork-tasks-transitions)))
+
+(defun mbork-tasks--log-state (task new old &optional note)
+  "Log TASK's change from state OLD to NEW, with NOTE, in its LOGBOOK.
+The line is the one Org writes itself, newest first; Org writes it from
+`post-command-hook', which never runs in batch, so it is written here."
+  (mbork-tasks--at task
+    (let ((org-log-into-drawer t))
+      (goto-char (org-log-beginning t)))
+    (insert (format "- State %-12s from %-12s %s"
+                    (format "\"%s\"" new) (format "\"%s\"" old) (mbork-tasks--stamp)))
+    (when note
+      (insert " \\\\\n"
+              (mapconcat (lambda (line) (concat "  " line))
+                         (split-string (string-trim note) "\n") "\n")))
+    (insert "\n")))
+
+(defun mbork-tasks--move (task target)
+  "Move TASK to the end of the * Tasks section of the file TARGET.
+Return the task as it is after the move."
+  (let ((text (mbork-tasks--at task
+                (let ((end (save-excursion (org-end-of-subtree t t) (point))))
+                  (prog1 (buffer-substring-no-properties (point) end)
+                    (delete-region (point) end))))))
+    (let ((start (mbork-tasks--append-task target text)))
+      (with-current-buffer (mbork-tasks--buffer target)
+        (save-excursion
+          (goto-char start)
+          (mbork-tasks--task-at-point target))))))
+
+(defun mbork-tasks--git (&rest args)
+  "Run git with ARGS in `default-directory'; return its output, or nil on failure."
+  (with-temp-buffer
+    (when (eq 0 (apply #'call-process "git" nil '(t nil) nil args))
+      (string-trim (buffer-string)))))
+
+(defun mbork-tasks--diff-size (id)
+  "The lines changed for task ID, or nil when they cannot be measured.
+That is when the current repository -- the project, not a task
+repository -- is on a branch named after ID (t42, or t42-...): the lines
+added and deleted since it left main or master, uncommitted ones
+included."
+  (let ((root (mbork-tasks--repo-root default-directory)))
+    (when (and root (not (file-equal-p root mbork-tasks--dir)))
+      (let* ((default-directory root)
+             (branch (downcase (or (mbork-tasks--git "rev-parse" "--abbrev-ref" "HEAD") "")))
+             (prefix (downcase id)))
+        (when (or (equal branch prefix) (string-prefix-p (concat prefix "-") branch))
+          (let* ((base (seq-find (lambda (name)
+                                   (mbork-tasks--git "rev-parse" "--verify" "--quiet" name))
+                                 '("main" "master")))
+                 (fork (and base (mbork-tasks--git "merge-base" base "HEAD")))
+                 (numstat (and fork (mbork-tasks--git "diff" "--numstat" fork))))
+            (when numstat
+              (apply #'+ (mapcar (lambda (line)
+                                   (pcase (split-string line "\t")
+                                     (`(,added ,deleted . ,_)
+                                      (+ (string-to-number added) (string-to-number deleted)))
+                                     (_ 0)))
+                                 (split-string numstat "\n" t))))))))))
+
+(defun mbork-tasks--transition (task new note)
+  "Move TASK to state NEW, logging NOTE; return a remark for the report.
+Besides the keyword and the log line: STARTED promotes a task from the
+backlog and assigns it to the caller when it has no assignee;
+IN-REVIEW records SLOC_ACTUAL when it can be measured; DONE and
+CANCELED add a CLOSED line and move the task to CLOSED.org."
+  (let ((old (plist-get task :state))
+        (id (plist-get task :id))
+        remarks)
+    (mbork-tasks--rewrite-headline task :state new)
+    (mbork-tasks--log-state task new old note)
+    (pcase new
+      ("STARTED"
+       (unless (mbork-tasks--prop task "ASSIGNEE")
+         (let ((me (mbork-tasks--identity)))
+           (mbork-tasks--at task (org-entry-put nil "ASSIGNEE" me))
+           (push (format "assigned to %s" me) remarks)))
+       (when (equal (plist-get task :file) "BACKLOG.org")
+         (mbork-tasks--move task "TODO.org")
+         (push "moved to TODO.org" remarks)))
+      ("IN-REVIEW"
+       (let ((size (mbork-tasks--diff-size id)))
+         (when size
+           (mbork-tasks--at task (org-entry-put nil "SLOC_ACTUAL" (number-to-string size)))
+           (push (format "SLOC_ACTUAL %d" size) remarks))))
+      ((or "DONE" "CANCELED")
+       (mbork-tasks--at task (org-add-planning-info 'closed (mbork-tasks--now)))
+       (mbork-tasks--move task "CLOSED.org")
+       (push "moved to CLOSED.org" remarks)))
+    (if remarks (format " (%s)" (string-join (nreverse remarks) "; ")) "")))
 
 ;;;; Output
 
@@ -903,6 +1019,72 @@ An empty or missing value removes it."
                  (mbork-tasks--at task (org-entry-put nil property checked)))))))
         (mbork-tasks--write "%s %s of %s" (if empty "Removed" "Set") field id)))))
 
+(defun mbork-tasks-cmd-state (args)
+  "Move a task to another state; with no state, print where it may go."
+  (unless args
+    (mbork-tasks--fail 1 "usage: mbork-tasks state ID [STATE [NOTE]]"))
+  (mbork-tasks--with-files
+    (let* ((task (mbork-tasks--find (car args)))
+           (id (plist-get task :id))
+           (old (plist-get task :state)))
+      (if (null (cdr args))
+          (mbork-tasks--out "%s %s -> %s" id old
+                            (or (mapconcat (lambda (new)
+                                             (if (mbork-tasks--note-required-p old new)
+                                                 (concat new " (note)")
+                                               new))
+                                           (mbork-tasks--targets old) ", ")
+                                "nothing"))
+        (let* ((new (upcase (nth 1 args)))
+               (note (string-trim (string-join (nthcdr 2 args) " ")))
+               (note (unless (string-empty-p note) note)))
+          (unless (assoc new mbork-tasks-transitions)
+            (mbork-tasks--fail 1 "no state %s; the states are %s" new
+                               (string-join (mapcar #'car mbork-tasks-transitions) ", ")))
+          (when (equal new old)
+            (mbork-tasks--fail 1 "%s is %s already" id old))
+          (unless (member new (mbork-tasks--targets old))
+            (mbork-tasks--fail 1 "%s cannot go from %s to %s; from %s it may go to %s"
+                               id old new old
+                               (or (string-join (mbork-tasks--targets old) ", ") "nothing")))
+          (when (and (mbork-tasks--note-required-p old new) (null note))
+            (mbork-tasks--fail 1 "%s from %s needs a note: mbork-tasks state %s %s NOTE"
+                               new old id new))
+          (mbork-tasks--require-clean)
+          (let ((remark (mbork-tasks--transition task new note)))
+            (mbork-tasks--write "%s: %s -> %s%s" id old new remark)))))))
+
+(defun mbork-tasks-cmd-promote (args)
+  "Move a task from the backlog to TODO.org."
+  (unless (= (length args) 1)
+    (mbork-tasks--fail 1 "usage: mbork-tasks promote ID"))
+  (mbork-tasks--with-files
+    (mbork-tasks--require-clean)
+    (let ((task (mbork-tasks--find (car args))))
+      (unless (equal (plist-get task :file) "BACKLOG.org")
+        (mbork-tasks--fail 1 "%s is in %s, not in the backlog"
+                           (plist-get task :id) (plist-get task :file)))
+      (mbork-tasks--move task "TODO.org")
+      (mbork-tasks--write "Promoted %s to TODO.org" (plist-get task :id)))))
+
+(defun mbork-tasks-cmd-demote (args)
+  "Move a task from TODO.org to the backlog, back in state TODO."
+  (unless (= (length args) 1)
+    (mbork-tasks--fail 1 "usage: mbork-tasks demote ID"))
+  (mbork-tasks--with-files
+    (mbork-tasks--require-clean)
+    (let* ((task (mbork-tasks--find (car args)))
+           (old (plist-get task :state)))
+      (unless (equal (plist-get task :file) "TODO.org")
+        (mbork-tasks--fail 1 "%s is in %s, not in TODO.org"
+                           (plist-get task :id) (plist-get task :file)))
+      (unless (equal old "TODO")
+        (mbork-tasks--rewrite-headline task :state "TODO")
+        (mbork-tasks--log-state task "TODO" old "moved to the backlog"))
+      (mbork-tasks--move task "BACKLOG.org")
+      (mbork-tasks--write "Demoted %s to BACKLOG.org%s" (plist-get task :id)
+                          (if (equal old "TODO") "" (format " (%s -> TODO)" old))))))
+
 ;;;; The CLI
 
 (defconst mbork-tasks-commands
@@ -914,6 +1096,10 @@ An empty or missing value removes it."
     ("set-body" mbork-tasks-cmd-set-body "ID FILE" "replace a task's description from FILE")
     ("set" mbork-tasks-cmd-set "ID FIELD [VALUE]"
      "set title, priority, tags, scheduled, deadline or a property")
+    ("state" mbork-tasks-cmd-state "ID [STATE [NOTE]]"
+     "change a task's state; with no state, show where it may go")
+    ("promote" mbork-tasks-cmd-promote "ID" "move a task from the backlog to TODO.org")
+    ("demote" mbork-tasks-cmd-demote "ID" "move a task from TODO.org to the backlog")
     ("lint" mbork-tasks-cmd-lint "" "check the task files; exit 1 on errors"))
   "The commands: (NAME FUNCTION ARGUMENTS SUMMARY).")
 

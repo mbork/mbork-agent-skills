@@ -242,6 +242,91 @@
       (should (equal (car (apply #'mbork-tasks-test--run "set" bad)) 1)))
     (should-not (string-match-p "error" (mbork-tasks-test--ok "lint")))))
 
+;;;; States and moves
+
+(ert-deftest mbork-tasks-test-state-flow ()
+  (mbork-tasks-test--in-dir
+    (mbork-tasks-test--ok "add" "A task")
+    (should (equal (mbork-tasks-test--ok "state" "T1")
+                   "T1 TODO -> STARTED, WAITING (note), CANCELED (note)\n"))
+    (should (equal (mbork-tasks-test--ok "state" "T1" "started")
+                   "T1: TODO -> STARTED (assigned to tester; moved to TODO.org)\n"))
+    (mbork-tasks-test--ok "state" "T1" "in-review")
+    (should (equal (car (mbork-tasks-test--run "state" "T1" "started")) 1))
+    (should (string-match-p "needs a note" mbork-tasks-test--stderr))
+    (mbork-tasks-test--ok "state" "T1" "started" "Rename" "the" "function")
+    (mbork-tasks-test--ok "state" "T1" "waiting" "The API key")
+    (mbork-tasks-test--ok "state" "T1" "in-review")
+    (should (equal (mbork-tasks-test--ok "state" "T1" "done")
+                   "T1: IN-REVIEW -> DONE (moved to CLOSED.org)\n"))
+    (should-not (string-match-p "T1" (mbork-tasks-test--file "TODO.org")))
+    (let ((closed (mbork-tasks-test--file "CLOSED.org"))
+          (stamp "\\[2026-12-11 Fri 10:30\\]"))
+      (should (string-match-p (concat "^\\*\\* DONE T1 A task\nCLOSED: " stamp) closed))
+      (should (string-match-p
+               (concat ":LOGBOOK:\n"
+                       "- State \"DONE\"       from \"IN-REVIEW\"  " stamp "\n"
+                       "- State \"IN-REVIEW\"  from \"WAITING\"    " stamp "\n"
+                       "- State \"WAITING\"    from \"STARTED\"    " stamp " \\\\\\\\\n"
+                       "  The API key\n"
+                       "- State \"STARTED\"    from \"IN-REVIEW\"  " stamp " \\\\\\\\\n"
+                       "  Rename the function\n"
+                       "- State \"IN-REVIEW\"  from \"STARTED\"    " stamp "\n"
+                       "- State \"STARTED\"    from \"TODO\"       " stamp "\n"
+                       ":END:\n")
+               closed)))
+    (should (equal (car (mbork-tasks-test--run "state" "T1" "started")) 1))
+    (should (equal (car (mbork-tasks-test--run "state" "T1" "bogus")) 1))
+    (should (equal (mbork-tasks-test--ok "lint") "Lint: clean\n"))))
+
+(ert-deftest mbork-tasks-test-cancel-needs-note ()
+  (mbork-tasks-test--in-dir
+    (mbork-tasks-test--ok "add" "A task")
+    (should (equal (car (mbork-tasks-test--run "state" "T1" "canceled")) 1))
+    (mbork-tasks-test--ok "state" "T1" "canceled" "Not needed")
+    (should (string-match-p "^\\*\\* CANCELED T1" (mbork-tasks-test--file "CLOSED.org")))))
+
+(ert-deftest mbork-tasks-test-promote-demote ()
+  (mbork-tasks-test--in-dir
+    (mbork-tasks-test--ok "add" "A task")
+    (should (equal (mbork-tasks-test--ok "promote" "T1") "Promoted T1 to TODO.org\n"))
+    (should (equal (car (mbork-tasks-test--run "promote" "T1")) 1))
+    (mbork-tasks-test--ok "state" "T1" "started")
+    (should (equal (mbork-tasks-test--ok "demote" "T1")
+                   "Demoted T1 to BACKLOG.org (STARTED -> TODO)\n"))
+    (let ((backlog (mbork-tasks-test--file "BACKLOG.org")))
+      (should (string-match-p "^\\*\\* TODO T1 A task$" backlog))
+      (should (string-match-p "^- State \"TODO\" .* \\\\\\\\\n  moved to the backlog$"
+                              backlog)))
+    (should (equal (car (mbork-tasks-test--run "demote" "T1")) 1))))
+
+(ert-deftest mbork-tasks-test-review-measures-diff ()
+  (let* ((root (file-name-as-directory (make-temp-file "mbork-tasks-repo" t)))
+         (default-directory root)
+         (process-environment (append '("GIT_AUTHOR_NAME=t" "GIT_AUTHOR_EMAIL=t@t"
+                                        "GIT_COMMITTER_NAME=t" "GIT_COMMITTER_EMAIL=t@t"
+                                        "MBORK_TASKS_USER")
+                                      process-environment)))
+    (unwind-protect
+        (cl-letf (((symbol-function 'user-login-name) (lambda (&rest _) "tester")))
+          (call-process "git" nil nil nil "init" "--quiet" "--initial-branch=main")
+          (with-temp-file "code.txt" (insert "one\ntwo\n"))
+          (call-process "git" nil nil nil "add" "code.txt")
+          (call-process "git" nil nil nil "commit" "--quiet" "-m" "start")
+          (call-process "git" nil nil nil "checkout" "--quiet" "-b" "t1-feature")
+          (with-temp-file "code.txt" (insert "one\n2\nthree\n"))
+          (make-directory "tester.local")
+          (mbork-tasks-test--ok "init")
+          (mbork-tasks-test--ok "add" "A task")
+          (mbork-tasks-test--ok "state" "T1" "started")
+          (should (equal (mbork-tasks-test--ok "state" "T1" "in-review")
+                         "T1: STARTED -> IN-REVIEW (SLOC_ACTUAL 3)\n"))
+          (should (string-match-p "^:SLOC_ACTUAL: +3$"
+                                  (with-temp-buffer
+                                    (insert-file-contents "tester.local/tasks/TODO.org")
+                                    (buffer-string)))))
+      (delete-directory root t))))
+
 ;;;; The CLI
 
 (ert-deftest mbork-tasks-test-cli-wrapper ()
