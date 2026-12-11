@@ -236,9 +236,9 @@ is stale."
 
 ;;;; Parsing tasks
 
-;; A task is a plist: :file (its file name), :buffer, :pos (of the
-;; headline), :line, :state, :priority (a character or nil), :id, :title
-;; and :tags (the tag string or nil).
+;; A task is a plist: :file (its file name), :buffer, :pos (a marker at
+;; the headline), :line, :state, :priority (a character or nil), :id,
+;; :title and :tags (the tag string or nil).
 
 (defconst mbork-tasks-heading-re "\\`\\(T[0-9]+\\)\\(?:[ \t]+\\(.*\\)\\)?\\'"
   "A task's headline text: the ID, then the title.")
@@ -261,7 +261,9 @@ BEG is the start of its headline, END the start of the next top-level one."
          (matched (string-match mbork-tasks-heading-re heading)))
     (list :file file
           :buffer (current-buffer)
-          :pos (line-beginning-position)
+          ;; A marker, so that an edit elsewhere in the buffer does not
+          ;; leave it pointing into another task.
+          :pos (copy-marker (line-beginning-position))
           :line (line-number-at-pos)
           :state (nth 2 components)
           :priority (nth 3 components)
@@ -551,11 +553,14 @@ only handle there, if there is only one."
   "The errors among FINDINGS."
   (seq-filter (lambda (finding) (eq (nth 2 finding) 'error)) findings))
 
-(defun mbork-tasks--require-clean ()
+(defun mbork-tasks--require-clean (&optional ignored)
   "Stop when the task files have lint errors; every writing command calls it.
 So whatever a merge or a hand edit broke is caught before anything is
-written on top of it."
-  (let ((errors (mbork-tasks--errors (mbork-tasks--lint))))
+written on top of it.  Errors whose message matches the regexp IGNORED
+do not count."
+  (let ((errors (seq-remove (lambda (finding)
+                              (and ignored (string-match-p ignored (nth 3 finding))))
+                            (mbork-tasks--errors (mbork-tasks--lint)))))
     (when errors
       (dolist (finding errors)
         (mbork-tasks--err "%s" (mbork-tasks--format-finding finding)))
@@ -660,7 +665,7 @@ drawer of Org's own, which would break the task's structure."
 
 (defun mbork-tasks--rewrite-headline (task &rest changes)
   "Rewrite TASK's headline with CHANGES.
-CHANGES is a plist of :state, :priority, :title and :tags; a nil
+CHANGES is a plist of :state, :priority, :id, :title and :tags; a nil
 :priority or :tags in it removes that."
   (cl-flet ((value (key) (if (plist-member changes key)
                              (plist-get changes key)
@@ -668,7 +673,7 @@ CHANGES is a plist of :state, :priority, :title and :tags; a nil
     (mbork-tasks--at task
       (delete-region (line-beginning-position) (line-end-position))
       (insert (mbork-tasks--headline-text (value :state) (value :priority)
-                                          (plist-get task :id) (value :title) (value :tags)))
+                                          (value :id) (value :title) (value :tags)))
       (when (value :tags)
         (org-align-tags)))))
 
@@ -783,8 +788,10 @@ On failure, return its output, or why it could not run."
   (let ((dir (or dir mbork-tasks--dir)))
     (when paths
       (pcase (mbork-tasks--vcs dir)
+        ;; A file renamed away keeps its RCS history under the old name.
         ('rcs (dolist (path paths)
-                (mbork-tasks--rcs-ci path message)))
+                (when (file-exists-p path)
+                  (mbork-tasks--rcs-ci path message))))
         ('git (mbork-tasks--git-commit dir paths message))
         (_ (mbork-tasks--err "warning: not committed: %s has no RCS/ and is not %s"
                              (abbreviate-file-name dir) "the top of a Git repository"))))))
@@ -1438,6 +1445,63 @@ the caller wrapped last."
             (princ (nth 2 notes)))
         (mbork-tasks--out "\nNo notes yet.")))))
 
+(defconst mbork-tasks-duplicate-re "\\`T[0-9]+ is also at "
+  "The message of the lint's error about a duplicated ID.")
+
+(defun mbork-tasks-cmd-renumber (args)
+  "Give a task a new ID: the task given, or of a duplicated ID, the one
+added last.  The new ID is the one given, or the next free one."
+  (unless (<= 1 (length args) 2)
+    (mbork-tasks--fail 1 "usage: mbork-tasks renumber ID [NEW-ID]"))
+  (mbork-tasks--with-files
+    (mbork-tasks--require-clean mbork-tasks-duplicate-re)
+    (let* ((old (mbork-tasks--normalize-id (car args)))
+           (tasks (mbork-tasks--all-tasks))
+           (same (seq-filter (lambda (task) (equal (plist-get task :id) old)) tasks))
+           (task (car (last (seq-sort-by (lambda (task) (or (mbork-tasks--prop task "CREATED") ""))
+                                         #'string< same))))
+           (new (if (cdr args) (mbork-tasks--normalize-id (nth 1 args)) (mbork-tasks--next-id)))
+           (duplicated (cdr same))
+           (mentions (seq-filter (lambda (other)
+                                   (member old (split-string
+                                                (or (mbork-tasks--prop other "BLOCKED_BY") ""))))
+                                 tasks))
+           (notes (mbork-tasks--notes-file old))
+           remarks)
+      (unless task
+        (mbork-tasks--fail 1 "no task %s" old))
+      (when (seq-some (lambda (other) (equal (plist-get other :id) new)) tasks)
+        (mbork-tasks--fail 1 "%s exists already" new))
+      (mbork-tasks--rewrite-headline task :id new)
+      (cond ((and duplicated mentions)
+             (push (format "BLOCKED_BY of %s names %s: check which task it means"
+                           (mapconcat (lambda (other) (plist-get other :id)) mentions ", ")
+                           old)
+                   remarks))
+            (mentions
+             (dolist (other mentions)
+               (mbork-tasks--at other
+                 (org-entry-put nil "BLOCKED_BY"
+                                (mapconcat (lambda (id) (if (equal id old) new id))
+                                           (split-string (org-entry-get nil "BLOCKED_BY"))
+                                           " "))))
+             (push (format "BLOCKED_BY updated in %s"
+                           (mapconcat (lambda (other) (plist-get other :id)) mentions ", "))
+                   remarks)))
+      (when (file-exists-p notes)
+        (if duplicated
+            (push (format "%s left alone: check which task it belongs to"
+                          (file-relative-name notes))
+                  remarks)
+          (let ((target (mbork-tasks--notes-file new)))
+            (mbork-tasks--check-unlocked notes)
+            (rename-file notes target)
+            (push notes mbork-tasks--written)
+            (push target mbork-tasks--written)
+            (push (format "notes moved to %s" (file-relative-name target)) remarks))))
+      (mbork-tasks--write "Renumbered %s to %s (%s)%s" old new (mbork-tasks--where task)
+                          (if remarks (format "; %s" (string-join (nreverse remarks) "; ")) "")))))
+
 (defun mbork-tasks-cmd-commit (args)
   "Commit hand edits of the task files and notes, once the lint passes."
   (let ((message (string-trim (string-join args " "))))
@@ -1470,7 +1534,9 @@ the caller wrapped last."
     ("resume" mbork-tasks-cmd-resume "[ID]"
      "a task and its current notes (default: your last wrap)")
     ("lint" mbork-tasks-cmd-lint "" "check the task files; exit 1 on errors")
-    ("commit" mbork-tasks-cmd-commit "[MESSAGE]" "lint, then commit hand edits"))
+    ("commit" mbork-tasks-cmd-commit "[MESSAGE]" "lint, then commit hand edits")
+    ("renumber" mbork-tasks-cmd-renumber "ID [NEW-ID]"
+     "give a task (of a duplicate: the newer) a new ID"))
   "The commands: (NAME FUNCTION ARGUMENTS SUMMARY).")
 
 (defun mbork-tasks--usage ()

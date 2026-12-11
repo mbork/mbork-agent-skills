@@ -507,6 +507,50 @@
                                   (mbork-tasks-test--output "git" "log"))))
       (delete-directory root t))))
 
+;;;; Renumbering
+
+(defun mbork-tasks-test--task (id title created &optional blocked-by)
+  "The Org text of a task, as a merge might bring it in."
+  (format (concat "** TODO %s %s\n:PROPERTIES:\n:CREATED: [2026-12-%s]\n"
+                  ":CREATED_BY: tester\n%s:END:\nDone when: done.\n")
+          id title created
+          (if blocked-by (format ":BLOCKED_BY: %s\n" blocked-by) "")))
+
+(ert-deftest mbork-tasks-test-renumber-duplicate ()
+  (mbork-tasks-test--in-dir
+    (mbork-tasks-test--insert-tasks
+     "BACKLOG.org"
+     (concat (mbork-tasks-test--task "T1" "Mine" "10 Thu")
+             (mbork-tasks-test--task "T2" "Depends" "10 Thu" "T1")
+             (mbork-tasks-test--task "T1" "Theirs" "11 Fri")))
+    (make-directory "notes")
+    (with-temp-file "notes/T1.org" (insert "* Current\n* History\n"))
+    ;; Other commands refuse to write over the duplicate.
+    (should (equal (car (mbork-tasks-test--run "add" "New")) 1))
+    (let ((out (mbork-tasks-test--ok "renumber" "T1")))
+      (should (string-match-p "Renumbered T1 to T3 (BACKLOG.org:" out))
+      (should (string-match-p "BLOCKED_BY of T2 names T1: check" out))
+      (should (string-match-p "notes/T1.org left alone" out)))
+    (let ((backlog (mbork-tasks-test--file "BACKLOG.org")))
+      (should (string-match-p "^\\*\\* TODO T1 Mine$" backlog))
+      (should (string-match-p "^\\*\\* TODO T3 Theirs$" backlog))
+      (should (string-match-p "^:BLOCKED_BY: T1$" backlog)))
+    (should (equal (mbork-tasks-test--ok "lint") "Lint: clean\n"))))
+
+(ert-deftest mbork-tasks-test-renumber-single ()
+  (mbork-tasks-test--in-dir
+    (mbork-tasks-test--insert-tasks
+     "BACKLOG.org"
+     (concat (mbork-tasks-test--task "T1" "Mine" "10 Thu")
+             (mbork-tasks-test--task "T2" "Depends" "10 Thu" "T1")))
+    (mbork-tasks-test--ok "wrap" "T1" (mbork-tasks-test--write-text "Next.\n"))
+    (should (equal (car (mbork-tasks-test--run "renumber" "T1" "T2")) 1))
+    (mbork-tasks-test--ok "renumber" "T1" "T10")
+    (should (string-match-p "^:BLOCKED_BY: +T10$" (mbork-tasks-test--file "BACKLOG.org")))
+    (should (file-exists-p "notes/T10.org"))
+    (should-not (file-exists-p "notes/T1.org"))
+    (should (equal (mbork-tasks-test--ok "lint") "Lint: clean\n"))))
+
 ;;;; The CLI
 
 (ert-deftest mbork-tasks-test-cli-wrapper ()
