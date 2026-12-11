@@ -1513,6 +1513,14 @@ added last.  The new ID is the one given, or the next free one."
                            (if (string-empty-p message) "Hand edits" message))
       (mbork-tasks--out "Committed the task files"))))
 
+(defun mbork-tasks-cmd-completion (args)
+  "Print the shell completion script; bash's serves zsh too."
+  (unless (equal args '("bash"))
+    (mbork-tasks--fail 1 "usage: mbork-tasks completion bash (zsh: see the script)"))
+  (princ (with-temp-buffer
+           (insert-file-contents (expand-file-name "completion.bash" mbork-tasks-directory))
+           (buffer-string))))
+
 ;;;; The CLI
 
 (defconst mbork-tasks-commands
@@ -1536,7 +1544,8 @@ added last.  The new ID is the one given, or the next free one."
     ("lint" mbork-tasks-cmd-lint "" "check the task files; exit 1 on errors")
     ("commit" mbork-tasks-cmd-commit "[MESSAGE]" "lint, then commit hand edits")
     ("renumber" mbork-tasks-cmd-renumber "ID [NEW-ID]"
-     "give a task (of a duplicate: the newer) a new ID"))
+     "give a task (of a duplicate: the newer) a new ID")
+    ("completion" mbork-tasks-cmd-completion "bash" "print the shell completion script"))
   "The commands: (NAME FUNCTION ARGUMENTS SUMMARY).")
 
 (defun mbork-tasks--usage ()

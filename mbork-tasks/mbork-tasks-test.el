@@ -551,6 +551,34 @@
     (should-not (file-exists-p "notes/T1.org"))
     (should (equal (mbork-tasks-test--ok "lint") "Lint: clean\n"))))
 
+;;;; Completion
+
+(defun mbork-tasks-test--complete (&rest words)
+  "The completions bash offers for WORDS, the last one being completed."
+  (let ((script (expand-file-name "completion.bash" mbork-tasks-directory)))
+    (split-string
+     (mbork-tasks-test--output
+      "bash" "-c"
+      (format "source %s; COMP_WORDS=(%s); COMP_CWORD=%d; _mbork_tasks; %s"
+              (shell-quote-argument script)
+              (mapconcat #'shell-quote-argument (cons "mbork-tasks" words) " ")
+              (length words)
+              "printf '%s\\n' \"${COMPREPLY[@]}\""))
+     "\n" t)))
+
+(ert-deftest mbork-tasks-test-completion ()
+  (mbork-tasks-test--in-dir
+    (mbork-tasks-test--ok "add" "One")
+    (mbork-tasks-test--ok "add" "--priority" "A" "Two")
+    (mbork-tasks-test--ok "state" "T2" "started")
+    (should (equal (mbork-tasks-test--complete "st") '("state" "status")))
+    (should (equal (mbork-tasks-test--complete "show" "") '("T2" "T1")))
+    (should (equal (mbork-tasks-test--complete "state" "T1" "IN") '("IN-REVIEW")))
+    (should (equal (mbork-tasks-test--complete "add" "--pr") '("--priority")))
+    (should (string-match-p "complete -F _mbork_tasks mbork-tasks"
+                            (mbork-tasks-test--ok "completion" "bash")))
+    (should (equal (car (mbork-tasks-test--run "completion" "fish")) 1))))
+
 ;;;; The CLI
 
 (ert-deftest mbork-tasks-test-cli-wrapper ()
