@@ -49,7 +49,7 @@
      (unwind-protect
          (cl-letf (((symbol-function 'user-login-name) (lambda (&rest _) "tester"))
                    ((symbol-function 'mbork-tasks--now)
-                    (lambda () (encode-time '(0 30 10 11 12 2026 nil nil t)))))
+                    (lambda () (encode-time '(0 30 10 11 12 2026 nil -1 nil)))))
            (mbork-tasks-test--ok "init" dir)
            ,@body)
        (delete-directory dir t))))
@@ -144,6 +144,103 @@
     (let ((result (mbork-tasks-test--run "lint")))
       (should (equal (car result) 0))
       (should (string-match-p "7 tasks, over the limit of 6" (cadr result))))))
+
+;;;; Adding and editing tasks
+
+(defun mbork-tasks-test--write-text (text)
+  "Write TEXT to a fresh file in the current directory; return its name."
+  (let ((file (make-temp-file (expand-file-name "text" default-directory))))
+    (with-temp-file file
+      (insert text))
+    file))
+
+(ert-deftest mbork-tasks-test-add ()
+  (mbork-tasks-test--in-dir
+    (let ((body (mbork-tasks-test--write-text "Why and what.\n\nDone when: it works.\n")))
+      (should (equal (mbork-tasks-test--ok "add" "--priority" "a" "--tags" "ui:db"
+                                           "--effort" "0:30" "--body" body
+                                           "Fix" "the" "login")
+                     "Added T1 to BACKLOG.org\n"))
+      (should (equal (mbork-tasks-test--ok "add" "--todo" "Second") "Added T2 to TODO.org\n"))
+      (let ((backlog (mbork-tasks-test--file "BACKLOG.org")))
+        (should (string-match-p "^\\*\\* TODO \\[#A\\] T1 Fix the login +:ui:db:$" backlog))
+        (should (string-match-p "^:CREATED: +\\[2026-12-11 Fri 10:30\\]$" backlog))
+        (should (string-match-p "^:CREATED_BY: tester$" backlog))
+        (should (string-match-p "^:Effort: +0:30$" backlog))
+        (should (string-match-p ":END:\nWhy and what.\n\nDone when: it works.\n\\* Config"
+                                backlog)))
+      (should (string-match-p "^\\*\\* TODO T2 Second$" (mbork-tasks-test--file "TODO.org")))
+      ;; T2 has no "Done when:", a warning only.
+      (should (equal (car (mbork-tasks-test--run "lint")) 0)))))
+
+(ert-deftest mbork-tasks-test-add-refuses-bad-input ()
+  (mbork-tasks-test--in-dir
+    (should (equal (car (mbork-tasks-test--run "add")) 1))
+    (should (equal (car (mbork-tasks-test--run "add" "--priority" "D" "Title")) 1))
+    (should (equal (car (mbork-tasks-test--run "add" "--assignee" "nobody" "Title")) 1))
+    (should (equal (car (mbork-tasks-test--run "add" "--blocked-by" "T7" "Title")) 1))
+    (should (equal (car (mbork-tasks-test--run "add" "--frobnicate" "Title")) 1))
+    (let ((body (mbork-tasks-test--write-text "Text\n* A headline\n")))
+      (should (equal (car (mbork-tasks-test--run "add" "--body" body "Title")) 1)))
+    (should-not (string-match-p "T1" (mbork-tasks-test--file "BACKLOG.org")))))
+
+(ert-deftest mbork-tasks-test-add-refuses-on-lint-errors ()
+  (mbork-tasks-test--in-dir
+    (mbork-tasks-test--insert-tasks "BACKLOG.org" "** TODO no ID\n")
+    (should (equal (car (mbork-tasks-test--run "add" "Title")) 1))
+    (should (string-match-p "lint errors" mbork-tasks-test--stderr))))
+
+(ert-deftest mbork-tasks-test-show-and-body ()
+  (mbork-tasks-test--in-dir
+    (let ((body (mbork-tasks-test--write-text "Text.\nDone when: done.\n")))
+      (mbork-tasks-test--ok "add" "--body" body "A task")
+      (let ((out (mbork-tasks-test--ok "show" "t1")))
+        (should (string-prefix-p "T1 in BACKLOG.org:" out))
+        (should (string-match-p "^\\*\\* TODO T1 A task$" out)))
+      (should (equal (mbork-tasks-test--ok "body" "1") "Text.\nDone when: done.\n"))
+      (should (equal (car (mbork-tasks-test--run "show" "T9")) 1)))))
+
+(ert-deftest mbork-tasks-test-set-body ()
+  (mbork-tasks-test--in-dir
+    (mbork-tasks-test--ok "add" "One")
+    (mbork-tasks-test--ok "add" "Two")
+    (let ((body (mbork-tasks-test--write-text "New text.\nDone when: now.\n")))
+      (mbork-tasks-test--ok "set-body" "T1" body)
+      (should (equal (mbork-tasks-test--ok "body" "T1") "New text.\nDone when: now.\n"))
+      (should (equal (mbork-tasks-test--ok "body" "T2") ""))
+      ;; The last task of a file, whose body runs up to * Config.
+      (mbork-tasks-test--ok "set-body" "T2" body)
+      (should (equal (mbork-tasks-test--ok "body" "T2") "New text.\nDone when: now.\n"))
+      (should (equal (mbork-tasks-test--ok "lint") "Lint: clean\n")))))
+
+(ert-deftest mbork-tasks-test-set ()
+  (mbork-tasks-test--in-dir
+    (mbork-tasks-test--ok "add" "Old title")
+    (mbork-tasks-test--ok "add" "Other")
+    (mbork-tasks-test--ok "set" "T1" "title" "New" "title")
+    (mbork-tasks-test--ok "set" "T1" "priority" "c")
+    (mbork-tasks-test--ok "set" "T1" "tags" "ui")
+    (mbork-tasks-test--ok "set" "T1" "assignee" "tester")
+    (mbork-tasks-test--ok "set" "T1" "sloc" "40")
+    (mbork-tasks-test--ok "set" "T1" "blocked_by" "t2")
+    (mbork-tasks-test--ok "set" "T1" "deadline" "2026-12-20")
+    (let ((backlog (mbork-tasks-test--file "BACKLOG.org")))
+      (should (string-match-p "^\\*\\* TODO \\[#C\\] T1 New title +:ui:$" backlog))
+      (should (string-match-p "^DEADLINE: <2026-12-20 Sun>$" backlog))
+      (should (string-match-p "^:ASSIGNEE: +tester$" backlog))
+      (should (string-match-p "^:SLOC: +40$" backlog))
+      (should (string-match-p "^:BLOCKED_BY: +T2$" backlog)))
+    (mbork-tasks-test--ok "set" "T1" "priority")
+    (mbork-tasks-test--ok "set" "T1" "tags")
+    (mbork-tasks-test--ok "set" "T1" "assignee")
+    (mbork-tasks-test--ok "set" "T1" "deadline")
+    (let ((backlog (mbork-tasks-test--file "BACKLOG.org")))
+      (should (string-match-p "^\\*\\* TODO T1 New title$" backlog))
+      (should-not (string-match-p "^DEADLINE\\|^:ASSIGNEE:" backlog)))
+    (dolist (bad '(("T1" "created" "x") ("T1" "assignee" "nobody") ("T1" "effort" "1h")
+                   ("T1" "title") ("T1" "blocked_by" "T9") ("T1" "ITEM" "x")))
+      (should (equal (car (apply #'mbork-tasks-test--run "set" bad)) 1)))
+    (should-not (string-match-p "error" (mbork-tasks-test--ok "lint")))))
 
 ;;;; The CLI
 

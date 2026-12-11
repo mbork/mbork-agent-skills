@@ -537,6 +537,197 @@ only handle there, if there is only one."
   "The errors among FINDINGS."
   (seq-filter (lambda (finding) (eq (nth 2 finding) 'error)) findings))
 
+(defun mbork-tasks--require-clean ()
+  "Stop when the task files have lint errors; every writing command calls it.
+So whatever a merge or a hand edit broke is caught before anything is
+written on top of it."
+  (let ((errors (mbork-tasks--errors (mbork-tasks--lint))))
+    (when errors
+      (dolist (finding errors)
+        (mbork-tasks--err "%s" (mbork-tasks--format-finding finding)))
+      (mbork-tasks--fail 1 "the task files have lint errors (above); fix them first"))))
+
+;;;; Arguments
+
+(defun mbork-tasks--parse-options (args valued &optional flags)
+  "Split ARGS into (OPTIONS . POSITIONAL).
+VALUED lists the options taking a value (\"--priority\"), FLAGS those
+taking none.  OPTIONS is an alist from option to value (t for a flag)."
+  (let (options positional)
+    (while args
+      (let ((arg (pop args)))
+        (cond ((member arg valued)
+               (unless args
+                 (mbork-tasks--fail 1 "%s needs a value" arg))
+               (push (cons arg (pop args)) options))
+              ((member arg flags)
+               (push (cons arg t) options))
+              ((and (string-prefix-p "-" arg) (> (length arg) 1)
+                    (not (string-match-p "\\`-[0-9]" arg)))
+               (mbork-tasks--fail 1 "unknown option %s" arg))
+              (t (push arg positional)))))
+    (cons (nreverse options) (nreverse positional))))
+
+(defun mbork-tasks--read-text-file (file what)
+  "The contents of FILE, checked to be fit for WHAT in a task file.
+The text must not hold a headline or a line that opens or closes a
+drawer of Org's own, which would break the task's structure."
+  (unless (file-readable-p file)
+    (mbork-tasks--fail 1 "cannot read %s" file))
+  (let ((text (with-temp-buffer
+                (let ((coding-system-for-read 'utf-8))
+                  (insert-file-contents file))
+                (buffer-string))))
+    (when (string-match "^\\*+[ \t]" text)
+      (mbork-tasks--fail 1 "%s holds a headline (a line starting with *), not allowed in %s"
+                         file what))
+    (when (string-match "^[ \t]*:\\(PROPERTIES\\|LOGBOOK\\|END\\):[ \t]*$" text)
+      (mbork-tasks--fail 1 "%s holds a :%s: line, not allowed in %s"
+                         file (match-string 1 text) what))
+    (setq text (string-trim-right text))
+    (if (string-empty-p text) "" (concat text "\n"))))
+
+(defun mbork-tasks--check-priority (value)
+  "VALUE as a priority character; stop unless it is A, B or C."
+  (let ((value (upcase value)))
+    (unless (member value '("A" "B" "C"))
+      (mbork-tasks--fail 1 "priority %s is not A, B or C" value))
+    (string-to-char value)))
+
+(defun mbork-tasks--check-settable (property)
+  "Stop when PROPERTY is not for `mbork-tasks set' to change."
+  (cond ((member property '("CREATED" "CREATED_BY"))
+         (mbork-tasks--fail 1 "%s is set when a task is added, and never changed" property))
+        ((member property org-special-properties)
+         (mbork-tasks--fail 1 "%s is one of Org's special properties" property))))
+
+(defun mbork-tasks--check-property (property value)
+  "Stop unless VALUE is fit for PROPERTY; return VALUE, normalized."
+  (mbork-tasks--check-settable property)
+  (pcase property
+    ("ASSIGNEE"
+     (unless (member value (mbork-tasks--assignees))
+       (mbork-tasks--fail 1 "%s is not in ASSIGNEE_ALL (%s)" value
+                          (string-join (mbork-tasks--assignees) " ")))
+     value)
+    ("Effort"
+     (unless (string-match-p "\\`[0-9]+:[0-5][0-9]\\'" value)
+       (mbork-tasks--fail 1 "Effort %s is not H:MM" value))
+     value)
+    ((or "SLOC" "SLOC_ACTUAL")
+     (unless (string-match-p "\\`[0-9]+\\'" value)
+       (mbork-tasks--fail 1 "%s %s is not a number" property value))
+     value)
+    ("BLOCKED_BY"
+     (let ((ids (mapcar #'mbork-tasks--normalize-id (split-string value "[ ,]+" t))))
+       (dolist (id ids)
+         (mbork-tasks--find id))
+       (string-join ids " ")))
+    (_ value)))
+
+(defconst mbork-tasks-known-properties '("ASSIGNEE" "Effort" "SLOC" "SLOC_ACTUAL" "BLOCKED_BY")
+  "Properties written with the case given here, whatever case the user types.")
+
+(defun mbork-tasks--property-name (name)
+  "NAME as a property: a known one in its own case, any other upcased."
+  (or (seq-find (lambda (known) (string-equal-ignore-case known name))
+                mbork-tasks-known-properties)
+      (upcase name)))
+
+;;;; Writing tasks
+
+(defun mbork-tasks--headline-text (state priority id title tags)
+  "A task headline, without the tag alignment."
+  (concat "** " state
+          (if priority (format " [#%c]" priority) "")
+          " " id
+          (if (string-empty-p title) "" (concat " " title))
+          (if tags (concat " " tags) "")))
+
+(defun mbork-tasks--rewrite-headline (task &rest changes)
+  "Rewrite TASK's headline with CHANGES.
+CHANGES is a plist of :state, :priority, :title and :tags; a nil
+:priority or :tags in it removes that."
+  (cl-flet ((value (key) (if (plist-member changes key)
+                             (plist-get changes key)
+                           (plist-get task key))))
+    (mbork-tasks--at task
+      (delete-region (line-beginning-position) (line-end-position))
+      (insert (mbork-tasks--headline-text (value :state) (value :priority)
+                                          (plist-get task :id) (value :title) (value :tags)))
+      (when (value :tags)
+        (org-align-tags)))))
+
+(defun mbork-tasks--normalize-tags (value)
+  "VALUE (\"ui:db\", \":ui:db:\" or \"ui db\") as an Org tag string, or nil."
+  (let ((tags (split-string value "[: \t]+" t)))
+    (dolist (tag tags)
+      (unless (string-match-p "\\`[[:alnum:]_@#%]+\\'" tag)
+        (mbork-tasks--fail 1 "not a valid tag: %s" tag)))
+    (and tags (concat ":" (string-join tags ":") ":"))))
+
+(defun mbork-tasks--set-body (task text)
+  "Replace TASK's description with TEXT."
+  (mbork-tasks--at task
+    (let ((bounds (mbork-tasks--body-bounds)))
+      (goto-char (car bounds))
+      ;; At the end of a buffer without a final newline, the body starts
+      ;; on the meta-data's last line.
+      (unless (bolp)
+        (insert "\n")
+        (setq bounds (cons (point) (1+ (cdr bounds)))))
+      (delete-region (car bounds) (cdr bounds))
+      (insert text))))
+
+(defun mbork-tasks--next-id ()
+  "The ID for a new task: one more than the largest in the three files."
+  (format "T%d" (1+ (apply #'max 0 (mapcar (lambda (task)
+                                             (let ((id (plist-get task :id)))
+                                               (if id (string-to-number (substring id 1)) 0)))
+                                           (mbork-tasks--all-tasks))))))
+
+(defun mbork-tasks--append-task (file text)
+  "Append TEXT, a whole task, at the end of the * Tasks section of FILE.
+Return the position of its headline."
+  (with-current-buffer (mbork-tasks--buffer file)
+    (org-with-wide-buffer
+     (let ((bounds (or (mbork-tasks--section-bounds "Tasks")
+                       (mbork-tasks--fail 1 "%s has no * Tasks headline" file))))
+       (goto-char (cdr bounds))
+       (unless (bolp)
+         (insert "\n"))
+       (let ((start (point)))
+         (insert text)
+         (unless (bolp)
+           (insert "\n"))
+         start)))))
+
+(defun mbork-tasks--write (format-string &rest args)
+  "Write back what the command changed, and report FORMAT-STRING with ARGS."
+  (mbork-tasks--save)
+  (mbork-tasks--out "%s" (apply #'format format-string args)))
+
+;;;; Output
+
+(defun mbork-tasks--task-line (task)
+  "TASK on one line, in the columns of column view: ID, state, priority,
+assignee, title."
+  (format "%-5s %-9s %-4s %-8s %s"
+          (or (plist-get task :id) "?")
+          (or (plist-get task :state) "?")
+          (if (plist-get task :priority) (format "[#%c]" (plist-get task :priority)) "")
+          (or (mbork-tasks--prop task "ASSIGNEE") "-")
+          (plist-get task :title)))
+
+(defun mbork-tasks--subtree-text (task)
+  "The whole Org text of TASK."
+  (mbork-tasks--at task
+    (buffer-substring-no-properties (point) (save-excursion (org-end-of-subtree t t) (point)))))
+
+(defun mbork-tasks--notes-file (id)
+  "The notes file of the task ID."
+  (expand-file-name (concat "notes/" id ".org") mbork-tasks--dir))
+
 ;;;; Commands
 
 (defun mbork-tasks-cmd-init (args)
@@ -585,10 +776,144 @@ none yet."
         (mbork-tasks--out "Lint: clean"))
       (if (mbork-tasks--errors findings) 1 0))))
 
+(defun mbork-tasks-cmd-add (args)
+  "Add a task to the backlog, or with --todo to TODO.org; print its ID."
+  (pcase-let* ((`(,options . ,words)
+                (mbork-tasks--parse-options
+                 args '("--priority" "--assignee" "--effort" "--sloc" "--blocked-by"
+                        "--tags" "--body")
+                 '("--todo")))
+               (title (string-trim (string-join words " "))))
+    (when (string-empty-p title)
+      (mbork-tasks--fail 1 "no title; usage: mbork-tasks add [OPTIONS] TITLE"))
+    (when (string-match-p "\n" title)
+      (mbork-tasks--fail 1 "the title must be one line"))
+    (mbork-tasks--with-files
+      (mbork-tasks--require-clean)
+      (let* ((file (if (assoc "--todo" options) "TODO.org" "BACKLOG.org"))
+             (id (mbork-tasks--next-id))
+             (option (lambda (name) (cdr (assoc name options))))
+             (priority (and (funcall option "--priority")
+                            (mbork-tasks--check-priority (funcall option "--priority"))))
+             (tags (and (funcall option "--tags")
+                        (mbork-tasks--normalize-tags (funcall option "--tags"))))
+             (body (if (funcall option "--body")
+                       (mbork-tasks--read-text-file (funcall option "--body") "a description")
+                     ""))
+             (properties
+              (append (list (cons "CREATED" (mbork-tasks--stamp))
+                            (cons "CREATED_BY" (mbork-tasks--identity)))
+                      (delq nil
+                            (mapcar (lambda (pair)
+                                      (let ((value (funcall option (car pair))))
+                                        (and value
+                                             (cons (cdr pair)
+                                                   (mbork-tasks--check-property
+                                                    (cdr pair) value)))))
+                                    '(("--assignee" . "ASSIGNEE") ("--effort" . "Effort")
+                                      ("--sloc" . "SLOC") ("--blocked-by" . "BLOCKED_BY"))))))
+             (start (mbork-tasks--append-task
+                     file
+                     (concat (mbork-tasks--headline-text "TODO" priority id title tags) "\n"
+                             ":PROPERTIES:\n"
+                             (mapconcat (lambda (pair)
+                                          (concat (format org-property-format
+                                                          (concat ":" (car pair) ":")
+                                                          (cdr pair))
+                                                  "\n"))
+                                        properties "")
+                             ":END:\n"
+                             body))))
+        (when tags
+          (with-current-buffer (mbork-tasks--buffer file)
+            (save-excursion
+              (goto-char start)
+              (org-align-tags))))
+        (mbork-tasks--write "Added %s to %s" id file)))))
+
+(defun mbork-tasks-cmd-show (args)
+  "Print a task, wherever it is, and its notes file if it has one."
+  (unless (= (length args) 1)
+    (mbork-tasks--fail 1 "usage: mbork-tasks show ID"))
+  (mbork-tasks--with-files
+    (let* ((task (mbork-tasks--find (car args)))
+           (notes (mbork-tasks--notes-file (plist-get task :id))))
+      (mbork-tasks--out "%s in %s" (plist-get task :id) (mbork-tasks--where task))
+      (princ (mbork-tasks--subtree-text task))
+      (when (file-exists-p notes)
+        (mbork-tasks--out "Notes: %s" (file-relative-name notes))))))
+
+(defun mbork-tasks-cmd-body (args)
+  "Print the description of a task."
+  (unless (= (length args) 1)
+    (mbork-tasks--fail 1 "usage: mbork-tasks body ID"))
+  (mbork-tasks--with-files
+    (princ (mbork-tasks--body (mbork-tasks--find (car args))))))
+
+(defun mbork-tasks-cmd-set-body (args)
+  "Replace the description of a task with the contents of a file."
+  (unless (= (length args) 2)
+    (mbork-tasks--fail 1 "usage: mbork-tasks set-body ID FILE"))
+  (let ((file (expand-file-name (nth 1 args))))
+    (mbork-tasks--with-files
+      (mbork-tasks--require-clean)
+      (let ((task (mbork-tasks--find (car args))))
+        (mbork-tasks--set-body task (mbork-tasks--read-text-file file "a description"))
+        (mbork-tasks--write "Updated the description of %s" (plist-get task :id))))))
+
+(defun mbork-tasks-cmd-set (args)
+  "Set a task's title, priority, tags, SCHEDULED, DEADLINE or a property.
+An empty or missing value removes it."
+  (unless (>= (length args) 2)
+    (mbork-tasks--fail 1 "usage: mbork-tasks set ID FIELD [VALUE]"))
+  (let ((field (nth 1 args))
+        (value (string-trim (string-join (nthcdr 2 args) " "))))
+    (mbork-tasks--with-files
+      (mbork-tasks--require-clean)
+      (let* ((task (mbork-tasks--find (car args)))
+             (id (plist-get task :id))
+             (empty (string-empty-p value)))
+        (pcase (downcase field)
+          ("title"
+           (when empty
+             (mbork-tasks--fail 1 "a task needs a title"))
+           (mbork-tasks--rewrite-headline task :title value))
+          ("priority"
+           (mbork-tasks--rewrite-headline
+            task :priority (if (or empty (equal (downcase value) "none"))
+                               nil
+                             (mbork-tasks--check-priority value))))
+          ("tags"
+           (mbork-tasks--rewrite-headline task :tags (mbork-tasks--normalize-tags value)))
+          ((and (or "scheduled" "deadline") kind)
+           (let ((what (intern kind)))
+             (mbork-tasks--at task
+               (if empty
+                   (org-add-planning-info nil nil what)
+                 (unless (string-match-p "\\`[0-9]\\{4\\}-[0-9][0-9]-[0-9][0-9]" value)
+                   (mbork-tasks--fail 1 "%s needs a date, YYYY-MM-DD" kind))
+                 (org-add-planning-info what (org-read-date nil t value))))))
+          (_
+           (let ((property (mbork-tasks--property-name field)))
+             (if empty
+                 (progn
+                   (mbork-tasks--check-settable property)
+                   (mbork-tasks--at task (org-entry-delete nil property)))
+               (let ((checked (mbork-tasks--check-property property value)))
+                 (mbork-tasks--at task (org-entry-put nil property checked)))))))
+        (mbork-tasks--write "%s %s of %s" (if empty "Removed" "Set") field id)))))
+
 ;;;; The CLI
 
 (defconst mbork-tasks-commands
   '(("init" mbork-tasks-cmd-init "[DIR]" "create the three task files")
+    ("add" mbork-tasks-cmd-add "[OPTIONS] TITLE"
+     "add a task to the backlog (--todo: to TODO.org)")
+    ("show" mbork-tasks-cmd-show "ID" "print a task, wherever it is")
+    ("body" mbork-tasks-cmd-body "ID" "print a task's description")
+    ("set-body" mbork-tasks-cmd-set-body "ID FILE" "replace a task's description from FILE")
+    ("set" mbork-tasks-cmd-set "ID FIELD [VALUE]"
+     "set title, priority, tags, scheduled, deadline or a property")
     ("lint" mbork-tasks-cmd-lint "" "check the task files; exit 1 on errors"))
   "The commands: (NAME FUNCTION ARGUMENTS SUMMARY).")
 
@@ -600,7 +925,9 @@ none yet."
                       (nth 3 command))))
 
 (defun mbork-tasks-run (args)
-  "Run the command in ARGS (a list of strings); return the exit code."
+  "Run the command in ARGS (a list of strings); return the exit code.
+A command's function returns its exit code when it is an integer; any
+other value means 0."
   (let ((command (assoc (car args) mbork-tasks-commands)))
     (condition-case err
         (cond ((member (car args) '(nil "help" "-h" "--help"))
@@ -608,7 +935,8 @@ none yet."
                0)
               ((null command)
                (mbork-tasks--fail 1 "no command %s; see `mbork-tasks help'" (car args)))
-              (t (or (funcall (nth 1 command) (cdr args)) 0)))
+              (t (let ((code (funcall (nth 1 command) (cdr args))))
+                   (if (integerp code) code 0))))
       (mbork-tasks-error
        (mbork-tasks--err "mbork-tasks: %s" (nth 2 err))
        (nth 1 err))
