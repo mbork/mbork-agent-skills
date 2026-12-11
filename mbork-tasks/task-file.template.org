@@ -1,0 +1,35 @@
+* How this file works
+A task list kept by the =mbork-tasks= skill and its CLI; the rules live
+there, not here.  {{ROLE}}
+
+Each task is a level-2 headline under =* Tasks=: a state keyword, an
+optional priority, the task ID (=T<n>=) and the title.  The body is the
+description, ending with "Done when:" and what makes the task done.  The
+state history is in the =LOGBOOK= drawer, newest first; a closed task's
+=CLOSED:= line says when it was closed.
+
+States: =TODO=, =STARTED=, =IN-REVIEW=, =WAITING= (on something outside
+the team; the log note says what), =DONE=, =CANCELED=.  The three files
+are =TODO.org= (the work at hand, kept short), =BACKLOG.org= (everything
+else, all =TODO=) and =CLOSED.org= (=DONE= and =CANCELED=).  A task's
+notes, if any, are in =notes/<ID>.org=.
+
+Properties: =CREATED= and =CREATED_BY= (when and by whom the task was
+added), =ASSIGNEE= (the responsible human), =Effort= (the estimated time
+a human needs to *review* the change, not to make it), =SLOC= (the
+estimated number of lines changed), =SLOC_ACTUAL= (the lines changed,
+measured when the task went to review), =BLOCKED_BY= (IDs of the tasks
+that must be closed first).
+
+Change these files with =mbork-tasks=; hand edits are fine too, and
+=mbork-tasks lint= checks them.
+* Tasks
+* Config
+#+STARTUP: overview logdrawer
+#+TODO: TODO(t) STARTED(s!) IN-REVIEW(r!) WAITING(w@) | DONE(d!) CANCELED(c@)
+#+PRIORITIES: A C B
+#+PROPERTY: Effort_ALL 0:15 0:30 1:00 2:00 4:00 8:00
+#+PROPERTY: ASSIGNEE_ALL {{USER}}
+#+PROPERTY: WIP_K 3
+#+PROPERTY: TASKS_FORMAT 1
+#+COLUMNS: %11TODO(State) %3PRIORITY(P) %46ITEM(Task) %8ASSIGNEE(Who) %6Effort(Review){:} %5SLOC(SLOC){+} %TAGS
