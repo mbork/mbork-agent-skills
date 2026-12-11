@@ -853,39 +853,62 @@ Return the task as it is after the move."
     (when (eq 0 (apply #'call-process "git" nil '(t nil) nil args))
       (string-trim (buffer-string)))))
 
+(defun mbork-tasks--task-branch-p (branch id)
+  "Non-nil when BRANCH is named after the task ID: t42, or t42 followed by
+-, _ or /, in any case."
+  (string-match-p (concat "\\`" (regexp-quote (downcase id)) "\\([-_/]\\|\\'\\)")
+                  (downcase branch)))
+
 (defun mbork-tasks--diff-size (id)
-  "The lines changed for task ID, or nil when they cannot be measured.
-That is when the current repository -- the project, not a task
-repository -- is on a branch named after ID (t42, or t42-...): the lines
-added and deleted since it left main or master, uncommitted ones
-included."
+  "The lines changed for task ID, or a string saying why they cannot be
+measured.  They can when the current repository -- the project, not a
+task repository -- is on a branch named after ID: the lines added and
+deleted since it left main or master, uncommitted ones included."
   (let ((root (mbork-tasks--repo-root default-directory)))
-    (when (and root (not (file-equal-p root mbork-tasks--dir)))
+    (cond
+     ((null root) "not in a Git repository")
+     ((file-equal-p root mbork-tasks--dir) "run from the task repository, not the project")
+     (t
       (let* ((default-directory root)
-             (branch (downcase (or (mbork-tasks--git "rev-parse" "--abbrev-ref" "HEAD") "")))
-             (prefix (downcase id)))
-        (when (or (equal branch prefix) (string-prefix-p (concat prefix "-") branch))
+             (branch (or (mbork-tasks--git "rev-parse" "--abbrev-ref" "HEAD") "")))
+        (if (not (mbork-tasks--task-branch-p branch id))
+            (format "on branch %s, not %s's" branch id)
           (let* ((base (seq-find (lambda (name)
                                    (mbork-tasks--git "rev-parse" "--verify" "--quiet" name))
                                  '("main" "master")))
                  (fork (and base (mbork-tasks--git "merge-base" base "HEAD")))
                  (numstat (and fork (mbork-tasks--git "diff" "--numstat" fork))))
-            (when numstat
-              (apply #'+ (mapcar (lambda (line)
-                                   (pcase (split-string line "\t")
-                                     (`(,added ,deleted . ,_)
-                                      (+ (string-to-number added) (string-to-number deleted)))
-                                     (_ 0)))
-                                 (split-string numstat "\n" t))))))))))
+            (cond
+             ((null base) "no main or master branch to compare with")
+             ((null numstat) (format "git cannot compare %s with %s" branch base))
+             (t (apply #'+ (mapcar (lambda (line)
+                                     (pcase (split-string line "\t")
+                                       (`(,added ,deleted . ,_)
+                                        (+ (string-to-number added)
+                                           (string-to-number deleted)))
+                                       (_ 0)))
+                                   (split-string numstat "\n" t))))))))))))
+
+(defun mbork-tasks--measure (task state)
+  "Record the lines changed for TASK, on its way to STATE; return a remark.
+SLOC_ACTUAL gets the size, and SLOC_MEASURED when and at which state it
+was measured.  The remark is nil when nothing could be measured."
+  (let ((size (mbork-tasks--diff-size (plist-get task :id))))
+    (if (stringp size)
+        (cons nil size)
+      (mbork-tasks--at task
+        (org-entry-put nil "SLOC_ACTUAL" (number-to-string size))
+        (org-entry-put nil "SLOC_MEASURED" (format "%s at %s" (mbork-tasks--stamp) state)))
+      (cons size (format "SLOC_ACTUAL %d" size)))))
 
 (defun mbork-tasks--transition (task new note)
   "Move TASK to state NEW, logging NOTE; return a remark for the report.
 Besides the keyword and the log line: STARTED promotes a task from the
 backlog and assigns it to the caller when it has no assignee;
-IN-REVIEW records SLOC_ACTUAL when it can be measured; DONE and
-CANCELED add a CLOSED line and move the task to CLOSED.org."
+IN-REVIEW records SLOC_ACTUAL, or says why it cannot; DONE records it
+again when it can, still on the task's branch; DONE and CANCELED add a
+CLOSED line and move the task to CLOSED.org."
   (let ((old (plist-get task :state))
-        (id (plist-get task :id))
         remarks)
     (mbork-tasks--rewrite-headline task :state new)
     (mbork-tasks--log-state task new old note)
@@ -899,11 +922,15 @@ CANCELED add a CLOSED line and move the task to CLOSED.org."
          (mbork-tasks--move task "TODO.org")
          (push "moved to TODO.org" remarks)))
       ("IN-REVIEW"
-       (let ((size (mbork-tasks--diff-size id)))
-         (when size
-           (mbork-tasks--at task (org-entry-put nil "SLOC_ACTUAL" (number-to-string size)))
-           (push (format "SLOC_ACTUAL %d" size) remarks))))
+       (pcase-let ((`(,size . ,remark) (mbork-tasks--measure task new)))
+         (push (if size remark (concat "SLOC_ACTUAL not measured: " remark)) remarks)))
       ((or "DONE" "CANCELED")
+       ;; After a merge, DONE is usually set off the branch: then the
+       ;; size measured at IN-REVIEW stands, and nothing is said.
+       (when (equal new "DONE")
+         (pcase-let ((`(,size . ,remark) (mbork-tasks--measure task new)))
+           (when size
+             (push remark remarks))))
        (mbork-tasks--at task (org-add-planning-info 'closed (mbork-tasks--now)))
        (mbork-tasks--move task "CLOSED.org")
        (push "moved to CLOSED.org" remarks)))

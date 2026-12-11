@@ -54,14 +54,38 @@ is `<skill-dir>/mbork-tasks`.  Run it from anywhere in the project.
 A task is a level-2 headline, `** STATE [#P] T42 Title`, with
 `CREATED`, `CREATED_BY`, and optionally `ASSIGNEE` (a human),
 `Effort` (the time a human needs to *review* the change, `H:MM`),
-`SLOC` (estimated lines changed) and `BLOCKED_BY` (task IDs).  Its
+`SLOC` (estimated lines changed) and `BLOCKED_BY` (task IDs).  The
+CLI adds `SLOC_ACTUAL` (lines changed on the task's branch) and
+`SLOC_MEASURED` (when, and at which state, that was measured).  Its
 body is the description, ending with `Done when:` and what makes the
 task done.
 
-States: `TODO` -> `STARTED` -> `IN-REVIEW` -> `DONE`, back to
-`STARTED` when a review asks for changes; `WAITING` for something
-outside the team; `CANCELED` from any open state.  `state ID` shows
-where a task may go.
+## States
+
+The usual path is `TODO` -> `STARTED` -> `IN-REVIEW` -> `DONE`, back
+to `STARTED` when a review asks for changes; `WAITING` is for
+something outside the team.  Every allowed transition (`*`: a note is
+required, as the rest of the command line):
+
+| from \ to   | TODO | STARTED | IN-REVIEW | WAITING | DONE | CANCELED |
+|-------------|------|---------|-----------|---------|------|----------|
+| `TODO`      |      | yes     |           | yes*    |      | yes*     |
+| `STARTED`   |      |         | yes       | yes*    | yes  | yes*     |
+| `IN-REVIEW` |      | yes*    |           | yes*    | yes  | yes*     |
+| `WAITING`   | yes  | yes     | yes       |         |      | yes*     |
+
+`DONE` and `CANCELED` are final.  `state ID` lists where one task may
+go.  Besides the state, a transition:
+
+- to `STARTED`: moves the task from the backlog to `TODO.org`, and
+  assigns it to the caller when nobody is;
+- to `IN-REVIEW`: measures `SLOC_ACTUAL`, or says why it cannot;
+- to `DONE`: measures it again when still on the task's branch;
+- to `DONE` or `CANCELED`: adds a `CLOSED:` line and moves the task to
+  `CLOSED.org`.
+
+`demote` is not a transition but a move: it sends an open task back
+to the backlog, resetting it to `TODO` with a logged note.
 
 ## Commands
 
@@ -84,9 +108,7 @@ where a task may go.
 
 `add` options: `--todo` (straight to `TODO.org`), `--priority A|B|C`,
 `--assignee HANDLE`, `--effort H:MM`, `--sloc N`, `--blocked-by "T3
-T5"`, `--tags ui:db`, `--body FILE`.  A note for `state` is the rest
-of the command line; it is required for `WAITING`, `CANCELED`, and
-`STARTED` coming back from review.
+T5"`, `--tags ui:db`, `--body FILE`.
 
 ## What the user asks, and what to run
 
@@ -98,10 +120,11 @@ of the command line; it is required for `WAITING`, `CANCELED`, and
   `--effort` and `--sloc` when you can estimate them; `--todo` only
   when the user wants it done soon.
 - **Starting a task** -- `state ID STARTED`, and work on a branch
-  named after the task: `t42-short-slug`.  The task moves to
-  `TODO.org` and gets the caller as its assignee.
-- **Work ready for review** -- `state ID IN-REVIEW`; on the task's
-  branch, it records the lines actually changed.
+  named after the task: `t42`, or `t42` followed by `-`, `_` or `/`
+  and a short slug (`t42-fix-login`).
+- **Work ready for review** -- `state ID IN-REVIEW`, run in the
+  project while on the task's branch, so that it can measure the
+  lines changed; if it says it could not, pass that on.
 - **Review asked for changes** -- `state ID STARTED "the reason"`.
 - **"Mark it done"** -- `state ID DONE` (the task moves to
   `CLOSED.org`).

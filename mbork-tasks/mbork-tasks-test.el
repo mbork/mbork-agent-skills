@@ -308,24 +308,52 @@
                                         "MBORK_TASKS_USER")
                                       process-environment)))
     (unwind-protect
-        (cl-letf (((symbol-function 'user-login-name) (lambda (&rest _) "tester")))
+        (cl-letf (((symbol-function 'user-login-name) (lambda (&rest _) "tester"))
+                  ((symbol-function 'mbork-tasks--now)
+                   (lambda () (encode-time '(0 30 10 11 12 2026 nil -1 nil)))))
           (call-process "git" nil nil nil "init" "--quiet" "--initial-branch=main")
           (with-temp-file "code.txt" (insert "one\ntwo\n"))
           (call-process "git" nil nil nil "add" "code.txt")
           (call-process "git" nil nil nil "commit" "--quiet" "-m" "start")
-          (call-process "git" nil nil nil "checkout" "--quiet" "-b" "t1-feature")
-          (with-temp-file "code.txt" (insert "one\n2\nthree\n"))
           (make-directory "tester.local")
           (mbork-tasks-test--ok "init")
           (mbork-tasks-test--ok "add" "A task")
+          (mbork-tasks-test--ok "add" "Another")
+          (mbork-tasks-test--ok "state" "T2" "started")
+          ;; Off the task's branch: said, not measured.
+          (should (equal (mbork-tasks-test--ok "state" "T2" "in-review")
+                         (concat "T2: STARTED -> IN-REVIEW "
+                                 "(SLOC_ACTUAL not measured: on branch main, not T2's)\n")))
+          (call-process "git" nil nil nil "checkout" "--quiet" "-b" "t1_feature")
+          (with-temp-file "code.txt" (insert "one\n2\nthree\n"))
           (mbork-tasks-test--ok "state" "T1" "started")
           (should (equal (mbork-tasks-test--ok "state" "T1" "in-review")
                          "T1: STARTED -> IN-REVIEW (SLOC_ACTUAL 3)\n"))
-          (should (string-match-p "^:SLOC_ACTUAL: +3$"
+          (let ((todo (with-temp-buffer
+                        (insert-file-contents "tester.local/tasks/TODO.org")
+                        (buffer-string))))
+            (should (string-match-p "^:SLOC_ACTUAL: +3$" todo))
+            (should (string-match-p "^:SLOC_MEASURED: \\[2026-12-11 Fri 10:30\\] at IN-REVIEW$"
+                                    todo)))
+          ;; Still on the branch at DONE: measured again.
+          (with-temp-file "code.txt" (insert "one\n2\nthree\nfour\n"))
+          (should (equal (mbork-tasks-test--ok "state" "T1" "done")
+                         "T1: IN-REVIEW -> DONE (SLOC_ACTUAL 4; moved to CLOSED.org)\n"))
+          (should (string-match-p "^:SLOC_MEASURED: \\[2026-12-11 Fri 10:30\\] at DONE$"
                                   (with-temp-buffer
-                                    (insert-file-contents "tester.local/tasks/TODO.org")
-                                    (buffer-string)))))
+                                    (insert-file-contents "tester.local/tasks/CLOSED.org")
+                                    (buffer-string))))
+          ;; Off the branch at DONE: the old value stands, nothing said.
+          (call-process "git" nil nil nil "checkout" "--quiet" "main")
+          (should (equal (mbork-tasks-test--ok "state" "T2" "done")
+                         "T2: IN-REVIEW -> DONE (moved to CLOSED.org)\n")))
       (delete-directory root t))))
+
+(ert-deftest mbork-tasks-test-task-branch-names ()
+  (dolist (branch '("t42" "T42-fix" "t42_fix" "t42/fix"))
+    (should (mbork-tasks--task-branch-p branch "T42")))
+  (dolist (branch '("t420" "t4" "main" "fix-t42"))
+    (should-not (mbork-tasks--task-branch-p branch "T42"))))
 
 ;;;; Status and next
 

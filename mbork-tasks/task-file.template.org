@@ -17,9 +17,11 @@ notes, if any, are in =notes/<ID>.org=.
 Properties: =CREATED= and =CREATED_BY= (when and by whom the task was
 added), =ASSIGNEE= (the responsible human), =Effort= (the estimated time
 a human needs to *review* the change, not to make it), =SLOC= (the
-estimated number of lines changed), =SLOC_ACTUAL= (the lines changed,
-measured when the task went to review), =BLOCKED_BY= (IDs of the tasks
-that must be closed first).
+estimated number of lines changed), =SLOC_ACTUAL= (the lines changed
+on the task's branch, measured when it went to review, and again when
+it was done if still on the branch), =SLOC_MEASURED= (when, and at
+which state, =SLOC_ACTUAL= was last measured), =BLOCKED_BY= (IDs of
+the tasks that must be closed first).
 
 Change these files with =mbork-tasks=; hand edits are fine too, and
 =mbork-tasks lint= checks them.
