@@ -485,7 +485,8 @@ An empty match, such as \"\\\\'\" for the end, is replaced once."
                    "T1: IN-REVIEW -> DONE (SLOC_ACTUAL 6; moved to CLOSED.org)\n"))
     (should (string-match-p "^:SLOC_MEASURED: \\[2026-12-11 Fri 10:30\\] at DONE$"
                             (mbork-tasks-test--private-file "CLOSED.org")))
-    ;; On a branch merged into main already: the old value stands.
+    ;; On a branch merged into main already: the old value stands, even
+    ;; with something left uncommitted.
     (mbork-tasks-test--git "checkout" "--quiet" "-b" "t3")
     (with-temp-file "code.txt" (insert "five\n"))
     (mbork-tasks-test--git "commit" "--quiet" "-a" "-m" "T3")
@@ -494,10 +495,13 @@ An empty match, such as \"\\\\'\" for the end, is replaced once."
     (mbork-tasks-test--git "checkout" "--quiet" "main")
     (mbork-tasks-test--git "merge" "--quiet" "--ff-only" "t3")
     (mbork-tasks-test--git "checkout" "--quiet" "t3")
+    (with-temp-file "scratch.txt" (insert "a\nb\nc\n"))
     (should (equal (mbork-tasks-test--ok "state" "T3" "done")
                    "T3: IN-REVIEW -> DONE (moved to CLOSED.org)\n"))
-    (should (string-match-p "^:SLOC_MEASURED: .* at IN-REVIEW$"
-                            (mbork-tasks-test--private-file "CLOSED.org")))
+    (delete-file "scratch.txt")
+    (let ((closed (mbork-tasks-test--private-file "CLOSED.org")))
+      (should (string-match-p "^:SLOC_ACTUAL: +5$" closed))
+      (should (string-match-p "^:SLOC_MEASURED: .* at IN-REVIEW$" closed)))
     ;; Off the branch at DONE: the old value stands, nothing said.
     (mbork-tasks-test--git "checkout" "--quiet" "main")
     (should (equal (mbork-tasks-test--ok "state" "T2" "done")

@@ -1190,9 +1190,8 @@ They can when the current repository -- the project, not a task
 repository -- is on a branch named after ID: the lines added and deleted
 since it left main or master, uncommitted changes and new files not yet
 added included.  With MERGED-IS-DONE-FLAG, a branch merged into main or
-master already, with nothing uncommitted, is not measured: what it
-changes is in the base now, so the diff would be empty.  A branch with
-no commits yet looks merged too, but its uncommitted work counts."
+master already is not measured: what it changes is in the base now, so
+only what is left uncommitted would count."
   (let ((root (mbork-tasks--repo-root default-directory)))
     (cond
      ((null root) "not in a Git repository")
@@ -1211,25 +1210,27 @@ no commits yet looks merged too, but its uncommitted work counts."
              ((null base) "no main or master branch to compare with")
              ((null numstat) (format "git cannot compare %s with %s" branch base))
              (t
-              (let ((size (+ (mbork-tasks--numstat-size numstat)
-                             (mbork-tasks--untracked-size))))
-                ;; With HEAD in the base, the fork is HEAD and SIZE counts
-                ;; only what is uncommitted: nothing, after a merge; the
-                ;; work itself, on a branch with no commits yet.
-                (if (and merged-is-done-flag
-                         (zerop size)
-                         (mbork-tasks--git "merge-base" "--is-ancestor" "HEAD" base))
-                    (format "%s is merged into %s already" branch base)
-                  size)))))))))))
+              ;; With HEAD in the base, the fork is HEAD, and the size
+              ;; would count only what is uncommitted.
+              (if (and merged-is-done-flag
+                       (mbork-tasks--git "merge-base" "--is-ancestor" "HEAD" base))
+                  (format "%s is merged into %s already" branch base)
+                (+ (mbork-tasks--numstat-size numstat)
+                   (mbork-tasks--untracked-size))))))))))))
 
 (defun mbork-tasks--measure (task state)
   "Record the lines changed for TASK, on its way to STATE.
 SLOC_ACTUAL gets the size, and SLOC_MEASURED when and at which state it
 was measured.  Return (SIZE . REMARK): the size and a remark for the
-report, or (nil . REASON) when nothing could be measured.  On the way
-to DONE, a branch merged already is not measured again; see
-`mbork-tasks--diff-size'."
-  (let ((size (mbork-tasks--diff-size (plist-get task :id) (equal state "DONE"))))
+report, or (nil . REASON) when nothing could be measured.
+
+On the way to DONE, a branch merged already keeps a size measured
+before; see `mbork-tasks--diff-size'.  A branch with no commits looks
+merged too, so a task with no size yet, or 0, is measured anyway: its
+work is what is uncommitted."
+  (let* ((measured (string-to-number (or (mbork-tasks--prop task "SLOC_ACTUAL") "0")))
+         (size (mbork-tasks--diff-size (plist-get task :id)
+                                       (and (equal state "DONE") (> measured 0)))))
     (if (stringp size)
         (cons nil size)
       (mbork-tasks--at task
