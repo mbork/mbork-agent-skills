@@ -49,6 +49,12 @@
     ("CLOSED.org" . "This file, =CLOSED.org=, holds the closed tasks."))
   "What the legend of each task file says the file is for.")
 
+(defconst mbork-tasks-file-titles
+  '(("TODO.org" . "Tasks at hand")
+    ("BACKLOG.org" . "Backlog")
+    ("CLOSED.org" . "Closed tasks"))
+  "The title of each task file, which goes on with \"for project NAME\".")
+
 (defconst mbork-tasks-top-headlines '("How this file works" "Tasks" "Config")
   "The top-level headlines of every task file.")
 
@@ -1295,15 +1301,39 @@ STAMP and AUTHOR are nil when Current was never written."
 
 ;;;; Commands
 
+(defconst mbork-tasks-init-options '("--project")
+  "The options of `init' taking a value.")
+
 (defun mbork-tasks-cmd-init (args)
   "Create the three task files, and commit them.
 They go in the directory in ARGS, or else in tasks/ in the repository's
 private directory -- $USER.local/ when there is none yet.  They go to
 Git when the directory is the top of a Git work tree, else to RCS,
-creating RCS/."
+creating RCS/.
+
+Each file's #+TITLE: line names the project: the value of --project,
+or else the name of the directory at the root of the Git repository
+holding the task directory, or of the task directory itself outside
+any.  The name is kept there only: no command reads it, the lint does
+not check that the three files agree, and renaming the project means
+editing the three lines by hand."
+  (pcase-let* ((`(,options . ,positional)
+                (mbork-tasks--parse-options args mbork-tasks-init-options))
+               (project-option (cdr (assoc "--project" options))))
+    (when (cdr positional)
+      (mbork-tasks--fail 1 "usage: mbork-tasks init [--project NAME] [DIR]"))
+    (when project-option
+      (mbork-tasks--check-one-line project-option "the project name")
+      (when (string-empty-p (string-trim project-option))
+        (mbork-tasks--fail 1 "--project needs a name")))
+    (mbork-tasks--init (car positional) (and project-option (string-trim project-option)))))
+
+(defun mbork-tasks--init (dir-arg project-option)
+  "Create and commit the task files in DIR-ARG, for PROJECT-OPTION.
+Either may be nil; see `mbork-tasks-cmd-init'."
   (let* ((dir (file-name-as-directory
-               (if args
-                   (expand-file-name (car args))
+               (if dir-arg
+                   (expand-file-name dir-arg)
                  (let ((root (or (mbork-tasks--repo-root default-directory)
                                  (mbork-tasks--fail 1 "not in a Git repository; %s"
                                                     "say where: mbork-tasks init DIR"))))
@@ -1317,15 +1347,22 @@ creating RCS/."
       (mbork-tasks--fail 1 "%s already holds %s" (abbreviate-file-name dir)
                          (string-join existing ", ")))
     (make-directory dir t)
-    (let ((template (mbork-tasks--file-string mbork-tasks-template)))
+    (let ((template (mbork-tasks--file-string mbork-tasks-template))
+          (project (or project-option
+                       (file-name-nondirectory
+                        (directory-file-name (or (mbork-tasks--repo-root dir) dir))))))
       (dolist (name mbork-tasks-file-names)
-        (with-temp-buffer
-          (insert (replace-regexp-in-string
-                   "{{USER}}" (user-login-name)
-                   (replace-regexp-in-string "{{ROLE}}" (cdr (assoc name mbork-tasks-file-roles))
-                                             template t t)
-                   t t))
-          (mbork-tasks--write-buffer (expand-file-name name dir)))))
+        (let ((text template))
+          ;; The project last, so that nothing in its name is taken for a
+          ;; placeholder.
+          (dolist (pair `(("{{TITLE}}" . ,(cdr (assoc name mbork-tasks-file-titles)))
+                          ("{{ROLE}}" . ,(cdr (assoc name mbork-tasks-file-roles)))
+                          ("{{USER}}" . ,(user-login-name))
+                          ("{{PROJECT}}" . ,project)))
+            (setq text (string-replace (car pair) (cdr pair) text)))
+          (with-temp-buffer
+            (insert text)
+            (mbork-tasks--write-buffer (expand-file-name name dir))))))
     (unless (mbork-tasks--git-top-p dir)
       (make-directory (expand-file-name "RCS" dir) t)
       (let ((default-directory dir))
@@ -1776,6 +1813,7 @@ under RCS, a deleted file keeps its history."
 They come from the constants the commands use, so that the script never
 falls out of step with them."
   (list (cons "{{COMMANDS}}" (append (mapcar #'car mbork-tasks-commands) '("help")))
+        (cons "{{INIT_OPTIONS}}" mbork-tasks-init-options)
         (cons "{{ADD_OPTIONS}}" (append mbork-tasks-add-flags mbork-tasks-add-options))
         (cons "{{SET_FIELDS}}" (append mbork-tasks-set-fields mbork-tasks-known-properties))
         (cons "{{STATES}}" (mapcar #'car mbork-tasks-transitions))))
@@ -1793,7 +1831,7 @@ falls out of step with them."
 ;;;; The CLI
 
 (defconst mbork-tasks-commands
-  '(("init" mbork-tasks-cmd-init "[DIR]" "create the three task files")
+  '(("init" mbork-tasks-cmd-init "[--project NAME] [DIR]" "create the three task files")
     ("add" mbork-tasks-cmd-add "[OPTIONS] TITLE"
      "add a task to the backlog (--todo: to TODO.org)")
     ("show" mbork-tasks-cmd-show "ID" "print a task, wherever it is")

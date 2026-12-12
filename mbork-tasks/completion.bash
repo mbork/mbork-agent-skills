@@ -59,7 +59,13 @@ _mbork_tasks() {
 	local position=$((COMP_CWORD - 1))
 	case ${COMP_WORDS[1]} in
 		init)
-			_mbork_tasks_reply -d -- "$cur"
+			if [[ $prev == --project ]]; then
+				COMPREPLY=()
+			elif [[ $cur == -* ]]; then
+				_mbork_tasks_reply -W '{{INIT_OPTIONS}}' -- "$cur"
+			else
+				_mbork_tasks_reply -d -- "$cur"
+			fi
 			;;
 		add)
 			case $prev in

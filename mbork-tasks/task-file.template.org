@@ -1,3 +1,4 @@
+#+TITLE: {{TITLE}} for project {{PROJECT}}
 * How this file works
 A task list kept by the =mbork-tasks= skill and its CLI; the rules live
 there, not here.  {{ROLE}}

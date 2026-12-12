@@ -99,7 +99,7 @@ to the backlog, resetting it to `TODO` with a logged note.
 
 | Command | Does |
 |---|---|
-| `init [DIR]` | create the task files (default: `tasks/` in the repo's `*.local/`, `$USER.local/` when none) |
+| `init [--project NAME] [DIR]` | create the task files (default: `tasks/` in the repo's `*.local/`, `$USER.local/` when none) |
 | `add [OPTIONS] TITLE` | add a task to the backlog; prints its ID |
 | `show ID` | the whole task, wherever it is |
 | `body ID` / `set-body ID FILE` | print / replace the description |
@@ -117,6 +117,10 @@ to the backlog, resetting it to `TODO` with a logged note.
 `add` options: `--todo` (straight to `TODO.org`), `--priority A|B|C`,
 `--assignee HANDLE`, `--effort H:MM`, `--sloc N`, `--blocked-by "T3
 T5"`, `--tags ui:db`, `--body FILE`.
+
+`init --project NAME` names the project in the files' titles; the
+default is the name of the repository's directory, which a team's
+separate task repository needs to override.
 
 ## What the user asks, and what to run
 

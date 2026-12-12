@@ -75,7 +75,30 @@
   (mbork-tasks-test--in-dir
     (should (string-match-p "ASSIGNEE_ALL tester" (mbork-tasks-test--file "TODO.org")))
     (should (string-match-p "=BACKLOG.org=, holds" (mbork-tasks-test--file "BACKLOG.org")))
+    ;; Outside a repository, the project is named after the task directory.
+    (should (string-prefix-p (format "#+TITLE: Backlog for project %s\n"
+                                     (file-name-nondirectory (directory-file-name dir)))
+                             (mbork-tasks-test--file "BACKLOG.org")))
     (should (equal (mbork-tasks-test--ok "lint") "Lint: clean\n"))))
+
+(ert-deftest mbork-tasks-test-init-project ()
+  (let* ((root (file-name-as-directory (make-temp-file "mbork-tasks-test-project" t)))
+         (default-directory root))
+    (unwind-protect
+        (progn
+          (make-directory (expand-file-name ".git" root))
+          (mbork-tasks-test--ok "init" "tasks")
+          (should (string-prefix-p
+                   (format "#+TITLE: Tasks at hand for project %s\n"
+                           (file-name-nondirectory (directory-file-name root)))
+                   (mbork-tasks-test--file "tasks/TODO.org")))
+          (mbork-tasks-test--ok "init" "--project" "acme" "other")
+          (should (string-prefix-p "#+TITLE: Closed tasks for project acme\n"
+                                   (mbork-tasks-test--file "other/CLOSED.org")))
+          (should (equal (car (mbork-tasks-test--run "init" "--project" " " "third")) 1))
+          (should (equal (car (mbork-tasks-test--run "init" "a" "b")) 1))
+          (should-not (file-exists-p (expand-file-name "third" root))))
+      (delete-directory root t))))
 
 (ert-deftest mbork-tasks-test-init-refuses-existing-files ()
   (mbork-tasks-test--in-dir
