@@ -234,10 +234,10 @@ match at all is an error: the test would check nothing."
     (mbork-tasks-test--edit-file "CLOSED.org" "WIP_K 3" "WIP_K 4")
     (should (string-match-p "Config differs" (cadr (mbork-tasks-test--run "lint"))))))
 
-(ert-deftest mbork-tasks-test-foreign-settings ()
+(ert-deftest mbork-tasks-test-foreign-keywords ()
   (mbork-tasks-test--in-dir
     ;; Refused before Org reads the file, by every command, read-only
-    ;; ones too; the template's own settings pass.
+    ;; ones too; the template's own keywords pass.
     (mbork-tasks-test--edit-file "BACKLOG.org" "\\'"
                                  "#+setupfile: elsewhere.org\n#+INCLUDE: other.org\n")
     (dolist (command '("lint" "status"))

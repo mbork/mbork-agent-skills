@@ -81,9 +81,10 @@
 
 (defconst mbork-tasks-keyword-line-re "^[ \t]*#\\+\\([[:alnum:]_-]+\\):"
   "A #+KEYWORD: line, with the keyword as group 1.
-Org reads in-buffer settings (#+TODO:, #+PROPERTY:, #+SETUPFILE: ...)
-from such lines anywhere in a file, so one inside a task would change
-the whole file.  The lines of a block (#+begin_src) have no colon.")
+Some keywords are in-buffer settings (#+TODO:, #+PROPERTY:,
+#+SETUPFILE: ...), which Org reads anywhere in a file, so one inside
+a task would change the whole file.  The lines of a block
+(#+begin_src) have no colon.")
 
 ;;;; Errors and output
 
@@ -221,11 +222,11 @@ is stale."
 An allowlist, the simplest rule that is safe: Org follows a
 #+SETUPFILE: when it sets up the buffer, reading another file or
 fetching a URL, so every keyword the template lacks stops every
-command, read-only ones too, before Org reads the file.  Anywhere in
-the file, task bodies included, and harmless keywords too, such as a
-block's #+NAME: or the #+RESULTS: that Babel writes.")
+command, read-only ones too, before Org reads the file.  The check
+covers the whole file, task bodies included, and harmless keywords
+too, such as a block's #+NAME: or the #+RESULTS: that Babel writes.")
 
-(defun mbork-tasks--check-settings (path)
+(defun mbork-tasks--check-keywords (path)
   "Stop unless the current buffer, PATH's text, holds only allowed keywords.
 See `mbork-tasks-file-keywords'.  The text is not in Org mode yet.  All
 the lines not allowed are reported at once, as lint errors are."
@@ -247,7 +248,7 @@ the lines not allowed are reported at once, as lint errors are."
 (defun mbork-tasks--read-file (path)
   "A new Org buffer holding the contents of PATH.
 Stop, leaving no buffer behind, when PATH holds a keyword not allowed;
-see `mbork-tasks--check-settings'."
+see `mbork-tasks--check-keywords'."
   (mbork-tasks--check-unlocked path)
   (let ((buffer (generate-new-buffer
                  (format " *mbork-tasks %s*" (file-name-nondirectory path))))
@@ -257,7 +258,7 @@ see `mbork-tasks--check-settings'."
           (when (file-exists-p path)
             (let ((coding-system-for-read 'utf-8))
               (insert-file-contents path)))
-          (mbork-tasks--check-settings path)
+          (mbork-tasks--check-keywords path)
           (let ((org-inhibit-startup t))
             (delay-mode-hooks (org-mode)))
           (setq mbork-tasks--path path)
@@ -653,8 +654,10 @@ only handle there, if there is only one."
 
 (defun mbork-tasks--lint-tasks-section (file)
   "Findings about lines of FILE's * Tasks that no task may hold.
-Those are nested headlines (tasks are flat) and #+KEYWORD: lines, which
-Org reads as settings of the whole file."
+Those are nested headlines (tasks are flat) and #+KEYWORD: lines,
+which belong in * Config; see `mbork-tasks-keyword-line-re'.  Only
+the template's keywords get this far, since the others stop the
+command before the lint runs."
   (with-current-buffer (mbork-tasks--buffer file)
     (let ((bounds (mbork-tasks--section-bounds "Tasks"))
           (case-fold-search t)
@@ -669,7 +672,7 @@ Org reads as settings of the whole file."
          (goto-char (car bounds))
          (while (re-search-forward mbork-tasks-keyword-line-re (cdr bounds) t)
            (push (mbork-tasks--finding file (line-number-at-pos) 'error
-                                       "%s inside * Tasks; settings belong in * Config"
+                                       "%s inside * Tasks; keyword lines belong in * Config"
                                        (string-trim (match-string 0)))
                  findings))))
       (seq-sort-by #'cadr #'< findings))))
@@ -830,7 +833,8 @@ taking none.  OPTIONS is an alist from option to value (t for a flag)."
   "Stop unless TEXT, from SOURCE, is fit for WHAT in a task file.
 The text must not hold a headline, a line that opens or closes a drawer
 of Org's own, which would break the task's structure, or a #+KEYWORD:
-line, which would change the settings of the whole file."
+line: some keywords are settings of the whole file, and the template
+allows none in a task (see `mbork-tasks-file-keywords')."
   (let ((case-fold-search t))
     (when (string-match "^\\*+[ \t]" text)
       (mbork-tasks--fail 1 "%s holds a headline (a line starting with *), not allowed in %s"
@@ -839,7 +843,7 @@ line, which would change the settings of the whole file."
       (mbork-tasks--fail 1 "%s holds a :%s: line, not allowed in %s"
                          source (upcase (match-string 1 text)) what))
     (when (string-match mbork-tasks-keyword-line-re text)
-      (mbork-tasks--fail 1 "%s holds a %s line, not allowed in %s (Org reads it as a setting)"
+      (mbork-tasks--fail 1 "%s holds a %s line, not allowed in %s (no keyword lines in a task)"
                          source (string-trim (match-string 0 text)) what))))
 
 (defun mbork-tasks--read-text-file (file what)
