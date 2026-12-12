@@ -141,19 +141,29 @@ That is the single directory at the repository root whose name ends in
 
 (defun mbork-tasks--directory ()
   "The task directory for `default-directory'.
-The current directory when it holds the task files, else tasks/ in the
-repository's private directory."
-  (if (mbork-tasks--has-files-p default-directory)
-      (file-name-as-directory (expand-file-name default-directory))
-    (let ((private (mbork-tasks--private-dir default-directory)))
-      (unless private
-        (mbork-tasks--fail 1 "%s; see `mbork-tasks init'"
-                           "no task files here, and no *.local directory at the repository root"))
-      (let ((tasks (file-name-as-directory (expand-file-name "tasks" private))))
-        (unless (mbork-tasks--has-files-p tasks)
-          (mbork-tasks--fail 1 "no task files in %s; see `mbork-tasks init'"
-                             (abbreviate-file-name tasks)))
-        tasks))))
+The current directory when it holds the task files; else the root of
+its Git repository when that holds them (a team's task repository, run
+from notes/, say); else tasks/ in the repository's private directory."
+  (let ((root (mbork-tasks--repo-root default-directory)))
+    (cond
+     ((mbork-tasks--has-files-p default-directory)
+      (file-name-as-directory (expand-file-name default-directory)))
+     ((and root (mbork-tasks--has-files-p root))
+      (file-name-as-directory (expand-file-name root)))
+     (t (mbork-tasks--private-tasks-directory)))))
+
+(defun mbork-tasks--private-tasks-directory ()
+  "The task directory tasks/ in the private directory of the repository.
+Stop when there is none, or it holds no task files."
+  (let ((private (mbork-tasks--private-dir default-directory)))
+    (unless private
+      (mbork-tasks--fail 1 "%s; see `mbork-tasks init'"
+                         "no task files here, and no *.local directory at the repository root"))
+    (let ((tasks (file-name-as-directory (expand-file-name "tasks" private))))
+      (unless (mbork-tasks--has-files-p tasks)
+        (mbork-tasks--fail 1 "no task files in %s; see `mbork-tasks init'"
+                           (abbreviate-file-name tasks)))
+      tasks)))
 
 ;;;; Loading and saving the files
 
@@ -846,38 +856,72 @@ On failure, return its output, or why it could not run."
       (file-missing (error-message-string err)))))
 
 (defun mbork-tasks--rcs-ci (path message)
-  "Check PATH in to RCS with MESSAGE, keeping it locked and editable."
+  "Check PATH in to RCS with MESSAGE, keeping it locked and editable.
+Return non-nil when a revision was checked in: not when PATH is
+unchanged since the last one, nor when the check-in failed."
   (make-directory (expand-file-name "RCS" (file-name-directory path)) t)
-  (let ((failure (mbork-tasks--call "ci" "-l" "-q" (concat "-m" message)
-                                    (concat "-t-" message) path)))
-    (when failure
-      (mbork-tasks--err "warning: RCS check-in of %s failed: %s"
-                        (file-relative-name path) failure))))
+  ;; rcsdiff succeeds when PATH has no changes, and fails when it has
+  ;; some, or no revision yet.
+  (when (mbork-tasks--call "rcsdiff" "-q" path)
+    (let ((failure (mbork-tasks--call "ci" "-l" "-q" (concat "-m" message)
+                                      (concat "-t-" message) path)))
+      (if failure
+          (progn
+            (mbork-tasks--err "warning: RCS check-in of %s failed: %s"
+                              (file-relative-name path) failure)
+            nil)
+        t))))
 
 (defun mbork-tasks--git-commit (dir paths message)
-  "Commit PATHS, and nothing else, in the Git repository DIR with MESSAGE."
+  "Commit PATHS, and nothing else, in the Git repository DIR with MESSAGE.
+Return non-nil when a commit was made: not when PATHS are unchanged, nor
+when Git failed."
   (let* ((default-directory dir)
          (relative (mapcar (lambda (path) (file-relative-name path dir)) paths))
-         (failure (or (apply #'mbork-tasks--call "git" "add" "--all" "--" relative)
-                      (and (apply #'mbork-tasks--call "git" "diff" "--cached" "--quiet" "--"
-                                  relative)
-                           (apply #'mbork-tasks--call "git" "commit" "--quiet" "--only"
-                                  "-m" message "--" relative)))))
-    (when failure
-      (mbork-tasks--err "warning: Git commit failed: %s" failure))))
+         (failure (apply #'mbork-tasks--call "git" "add" "--all" "--" relative)))
+    (cond
+     (failure
+      (mbork-tasks--err "warning: Git commit failed: %s" failure)
+      nil)
+     ;; git diff --quiet succeeds when there is nothing to commit.
+     ((null (apply #'mbork-tasks--call "git" "diff" "--cached" "--quiet" "--" relative))
+      nil)
+     (t
+      (let ((failure (apply #'mbork-tasks--call "git" "commit" "--quiet" "--only"
+                            "-m" message "--" relative)))
+        (if failure
+            (progn
+              (mbork-tasks--err "warning: Git commit failed: %s" failure)
+              nil)
+          t))))))
 
 (defun mbork-tasks--commit (paths message &optional dir)
-  "Commit PATHS of the task directory DIR (the current one) with MESSAGE."
+  "Commit PATHS of the task directory DIR (the current one) with MESSAGE.
+Return non-nil when something was committed."
   (let ((dir (or dir mbork-tasks--dir)))
     (when paths
       (pcase (mbork-tasks--vcs dir)
-        ;; A file renamed away keeps its RCS history under the old name.
-        ('rcs (dolist (path paths)
-                (when (file-exists-p path)
-                  (mbork-tasks--rcs-ci path message))))
+        ('rcs
+         ;; A file renamed away keeps its RCS history under the old name.
+         (let (committed-flag)
+           (dolist (path paths)
+             (when (and (file-exists-p path) (mbork-tasks--rcs-ci path message))
+               (setq committed-flag t)))
+           committed-flag))
         ('git (mbork-tasks--git-commit dir paths message))
         (_ (mbork-tasks--err "warning: not committed: %s has no RCS/ and is not %s"
-                             (abbreviate-file-name dir) "the top of a Git repository"))))))
+                             (abbreviate-file-name dir) "the top of a Git repository")
+           nil)))))
+
+(defun mbork-tasks--deleted-notes ()
+  "The notes files of the task directory that Git tracks but that are gone.
+Nil unless the task directory is a Git repository."
+  (when (eq (mbork-tasks--vcs mbork-tasks--dir) 'git)
+    (let ((default-directory mbork-tasks--dir))
+      (mapcar #'expand-file-name
+              (split-string (or (mbork-tasks--git "ls-files" "--deleted" "-z" "--" "notes")
+                                "")
+                            "\0" t)))))
 
 ;;;; States and moves
 
@@ -1667,15 +1711,18 @@ added last.  The new ID is the one given, or the next free one."
                           (if remarks (format "; %s" (string-join (nreverse remarks) "; ")) "")))))
 
 (defun mbork-tasks-cmd-commit (args)
-  "Commit hand edits of the task files and notes, once the lint passes."
+  "Commit hand edits of the task files and notes, once the lint passes.
+Notes files deleted by hand are committed too, in a Git task directory;
+under RCS, a deleted file keeps its history."
   (let ((message (string-trim (string-join args " "))))
     (mbork-tasks--with-files
       (mbork-tasks--require-clean)
-      (mbork-tasks--commit (append (mapcar (lambda (name) (expand-file-name name mbork-tasks--dir))
-                                           mbork-tasks-file-names)
-                                   (mbork-tasks--notes-files))
-                           (if (string-empty-p message) "Hand edits" message))
-      (mbork-tasks--out "Committed the task files"))))
+      (let* ((files (mapcar (lambda (name) (expand-file-name name mbork-tasks--dir))
+                            mbork-tasks-file-names))
+             (paths (append files (mbork-tasks--notes-files) (mbork-tasks--deleted-notes)))
+             (committed (mbork-tasks--commit paths
+                                             (if (string-empty-p message) "Hand edits" message))))
+        (mbork-tasks--out (if committed "Committed the task files" "Nothing committed"))))))
 
 (defun mbork-tasks-cmd-completion (args)
   "Print the shell completion script; bash's serves zsh too."

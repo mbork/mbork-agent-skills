@@ -13,15 +13,24 @@
 
 # * Finding the task files
 # The same rule as the CLI's: the current directory when it holds the
-# three files, else tasks/ in the single *.local directory at the root of
-# the Git repository (find's * matches a leading dot, so .local counts).
+# three files, else the root of the Git repository when it does, else
+# tasks/ in the single *.local directory at that root (find's * matches a
+# leading dot, so .local counts).
+_mbork_tasks_has_files() {
+	[[ -f $1/TODO.org && -f $1/BACKLOG.org && -f $1/CLOSED.org ]]
+}
+
 _mbork_tasks_dir() {
-	if [[ -f TODO.org && -f BACKLOG.org && -f CLOSED.org ]]; then
+	if _mbork_tasks_has_files "$PWD"; then
 		printf '%s\n' "$PWD"
 		return
 	fi
 	local root found
 	root=$(git rev-parse --show-toplevel 2>/dev/null) || return 0
+	if _mbork_tasks_has_files "$root"; then
+		printf '%s\n' "$root"
+		return
+	fi
 	found=$(find "$root" -mindepth 1 -maxdepth 1 -type d -name '*.local' -print)
 	if [[ -n $found && $found != *$'\n'* && -d $found/tasks ]]; then
 		printf '%s\n' "$found/tasks"

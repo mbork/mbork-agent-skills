@@ -602,7 +602,16 @@
                             (mbork-tasks-test--output "rlog" "BACKLOG.org")))
     (mbork-tasks-test--ok "wrap" "T1" (mbork-tasks-test--write-text "Next.\n"))
     (should (file-exists-p "notes/RCS/T1.org,v"))
-    (should (equal mbork-tasks-test--stderr ""))))
+    (should (equal mbork-tasks-test--stderr ""))
+    (should (equal (mbork-tasks-test--ok "commit") "Nothing committed\n"))
+    (let ((path (expand-file-name "TODO.org" dir)))
+      (with-temp-file path
+        (insert-file-contents path)
+        (re-search-forward "^\\* Tasks\n")
+        (insert "Hand-written note under Tasks.\n")))
+    (should (equal (mbork-tasks-test--ok "commit" "By hand") "Committed the task files\n"))
+    (should (string-match-p "total revisions: 2"
+                            (mbork-tasks-test--output "rlog" "-h" "TODO.org")))))
 
 (ert-deftest mbork-tasks-test-commit-to-git ()
   (let* ((dir (file-name-as-directory (make-temp-file "mbork-tasks-team" t)))
@@ -629,9 +638,20 @@
               (insert-file-contents path)
               (re-search-forward "^\\* Tasks\n")
               (insert "Hand-written note under Tasks.\n")))
-          (mbork-tasks-test--ok "commit" "Note" "by" "hand")
+          (should (equal (mbork-tasks-test--ok "commit" "Note" "by" "hand")
+                         "Committed the task files\n"))
           (should (equal (mbork-tasks-test--output "git" "log" "-1" "--format=%s")
-                         "Note by hand\n")))
+                         "Note by hand\n"))
+          (should (equal (mbork-tasks-test--ok "commit") "Nothing committed\n"))
+          ;; From a subdirectory of the task repository.
+          (mbork-tasks-test--ok "wrap" "T1" (mbork-tasks-test--write-text "Next.\n"))
+          (let ((default-directory (expand-file-name "notes/" dir)))
+            (should (string-prefix-p "T1 in BACKLOG.org" (mbork-tasks-test--ok "show" "T1"))))
+          ;; A notes file deleted by hand: the deletion is committed.
+          (delete-file "notes/T1.org")
+          (should (equal (mbork-tasks-test--ok "commit" "Drop" "notes")
+                         "Committed the task files\n"))
+          (should (equal (mbork-tasks-test--output "git" "ls-files" "notes") "")))
       (delete-directory dir t))))
 
 (ert-deftest mbork-tasks-test-no-commit-inside-a-project ()
@@ -647,6 +667,7 @@
           (delete-directory "tester.local/tasks/RCS" t)
           (mbork-tasks-test--ok "add" "A task")
           (should (string-match-p "not committed" mbork-tasks-test--stderr))
+          (should (equal (mbork-tasks-test--ok "commit") "Nothing committed\n"))
           (should (string-match-p "does not have any commits yet"
                                   (mbork-tasks-test--output "git" "log"))))
       (delete-directory root t))))
