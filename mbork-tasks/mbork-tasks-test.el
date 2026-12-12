@@ -316,6 +316,16 @@
 
 ;;;; States and moves
 
+(ert-deftest mbork-tasks-test-waiting-leaves-the-backlog ()
+  (mbork-tasks-test--in-dir
+    (mbork-tasks-test--ok "add" "A task")
+    (should (equal (mbork-tasks-test--ok "state" "T1" "waiting" "on Bob")
+                   "T1: TODO -> WAITING (moved to TODO.org)\n"))
+    (should (string-match-p "^\\*\\* WAITING T1 " (mbork-tasks-test--file "TODO.org")))
+    (should-not (string-match-p "error" (mbork-tasks-test--ok "lint")))
+    (mbork-tasks-test--ok "state" "T1" "todo")
+    (should-not (string-match-p "error" (mbork-tasks-test--ok "lint")))))
+
 (ert-deftest mbork-tasks-test-state-flow ()
   (mbork-tasks-test--in-dir
     (mbork-tasks-test--ok "add" "A task")
@@ -408,15 +418,21 @@
           (should (equal (mbork-tasks-test--ok "state" "T2" "in-review")
                          (concat "T2: STARTED -> IN-REVIEW "
                                  "(SLOC_ACTUAL not measured: on branch main, not T2's)\n")))
-          ;; Uncommitted changes and a new file not added yet count.
+          ;; Uncommitted changes and a new file not added yet count; a
+          ;; symlink, dangling or not, is one line, and an untracked
+          ;; repository (listed as nested/) is not read.
           (mbork-tasks-test--git "checkout" "--quiet" "-b" "t1_feature")
           (with-temp-file "code.txt" (insert "one\n2\nthree\n"))
           (with-temp-file "new.txt" (insert "a\nb\n"))
+          (mbork-tasks-test--git "init" "--quiet" "nested")
+          (make-symbolic-link "nowhere" "dangling")
           (mbork-tasks-test--ok "state" "T1" "started")
           (should (equal (mbork-tasks-test--ok "state" "T1" "in-review")
-                         "T1: STARTED -> IN-REVIEW (SLOC_ACTUAL 5)\n"))
+                         "T1: STARTED -> IN-REVIEW (SLOC_ACTUAL 6)\n"))
+          (delete-directory "nested" t)
+          (delete-file "dangling")
           (let ((todo (mbork-tasks-test--private-file "TODO.org")))
-            (should (string-match-p "^:SLOC_ACTUAL: +5$" todo))
+            (should (string-match-p "^:SLOC_ACTUAL: +6$" todo))
             (should (string-match-p "^:SLOC_MEASURED: \\[2026-12-11 Fri 10:30\\] at IN-REVIEW$"
                                     todo)))
           ;; Still on the unmerged branch at DONE: measured again.
@@ -443,7 +459,15 @@
           ;; Off the branch at DONE: the old value stands, nothing said.
           (mbork-tasks-test--git "checkout" "--quiet" "main")
           (should (equal (mbork-tasks-test--ok "state" "T2" "done")
-                         "T2: IN-REVIEW -> DONE (moved to CLOSED.org)\n")))
+                         "T2: IN-REVIEW -> DONE (moved to CLOSED.org)\n"))
+          ;; A branch with no commits yet is not merged: measured at DONE.
+          (mbork-tasks-test--ok "add" "A fourth")
+          (mbork-tasks-test--git "checkout" "--quiet" "-b" "t4")
+          (mbork-tasks-test--ok "state" "T4" "started")
+          (mbork-tasks-test--ok "state" "T4" "in-review")
+          (with-temp-file "code.txt" (insert "five\nsix\n"))
+          (should (equal (mbork-tasks-test--ok "state" "T4" "done")
+                         "T4: IN-REVIEW -> DONE (SLOC_ACTUAL 1; moved to CLOSED.org)\n")))
       (delete-directory root t))))
 
 (ert-deftest mbork-tasks-test-review-without-git ()

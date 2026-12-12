@@ -1057,19 +1057,26 @@ A binary file, shown with - for both, counts as nothing."
 
 (defun mbork-tasks--untracked-size ()
   "The lines of the files Git does not track and does not ignore.
-Run in the root of the work tree.  A binary file (one holding a NUL
-byte) counts as nothing, as git diff --numstat counts it."
+Run in the root of the work tree.  As git diff --numstat counts them, a
+binary file (one holding a NUL byte) counts as nothing and a symlink as
+one line.  Anything else that is not a regular file -- a nested
+repository, listed as DIR/, a FIFO -- counts as nothing, and is never
+read."
   (let ((files (split-string (or (mbork-tasks--git "ls-files" "--others"
                                                    "--exclude-standard" "-z")
                                  "")
                              "\0" t)))
     (apply #'+ (mapcar (lambda (file)
-                         (with-temp-buffer
-                           (insert-file-contents-literally file)
-                           (goto-char (point-min))
-                           (if (search-forward "\0" nil t)
-                               0
-                             (count-lines (point-min) (point-max)))))
+                         (cond
+                          ((file-symlink-p file) 1)
+                          ((not (file-regular-p file)) 0)
+                          (t
+                           (with-temp-buffer
+                             (insert-file-contents-literally file)
+                             (goto-char (point-min))
+                             (if (search-forward "\0" nil t)
+                                 0
+                               (count-lines (point-min) (point-max)))))))
                        files))))
 
 (defun mbork-tasks--diff-size (id &optional merged-is-done-flag)
@@ -1078,8 +1085,9 @@ They can when the current repository -- the project, not a task
 repository -- is on a branch named after ID: the lines added and deleted
 since it left main or master, uncommitted changes and new files not yet
 added included.  With MERGED-IS-DONE-FLAG, a branch merged into main or
-master already is not measured: what it changes is in the base now, so
-the diff would show only what is left uncommitted."
+master already, with nothing uncommitted, is not measured: what it
+changes is in the base now, so the diff would be empty.  A branch with
+no commits yet looks merged too, but its uncommitted work counts."
   (let ((root (mbork-tasks--repo-root default-directory)))
     (cond
      ((null root) "not in a Git repository")
@@ -1097,11 +1105,17 @@ the diff would show only what is left uncommitted."
             (cond
              ((null base) "no main or master branch to compare with")
              ((null numstat) (format "git cannot compare %s with %s" branch base))
-             ((and merged-is-done-flag
-                   (mbork-tasks--git "merge-base" "--is-ancestor" "HEAD" base))
-              (format "%s is merged into %s already" branch base))
-             (t (+ (mbork-tasks--numstat-size numstat)
-                   (mbork-tasks--untracked-size)))))))))))
+             (t
+              (let ((size (+ (mbork-tasks--numstat-size numstat)
+                             (mbork-tasks--untracked-size))))
+                ;; With HEAD in the base, the fork is HEAD and SIZE counts
+                ;; only what is uncommitted: nothing, after a merge; the
+                ;; work itself, on a branch with no commits yet.
+                (if (and merged-is-done-flag
+                         (zerop size)
+                         (mbork-tasks--git "merge-base" "--is-ancestor" "HEAD" base))
+                    (format "%s is merged into %s already" branch base)
+                  size)))))))))))
 
 (defun mbork-tasks--measure (task state)
   "Record the lines changed for TASK, on its way to STATE.
@@ -1120,10 +1134,11 @@ to DONE, a branch merged already is not measured again; see
 
 (defun mbork-tasks--transition (task new note)
   "Move TASK to state NEW, logging NOTE; return a remark for the report.
-Besides the keyword and the log line: STARTED promotes a task from the
-backlog and assigns it to the caller when it has no assignee;
-IN-REVIEW records SLOC_ACTUAL, or says why it cannot; DONE records it
-again when it can, still on the task's branch and not merged yet; DONE
+Besides the keyword and the log line: STARTED assigns a task to the
+caller when it has no assignee; any open state but TODO promotes a task
+from the backlog, which holds only TODO tasks; IN-REVIEW records
+SLOC_ACTUAL, or says why it cannot; DONE records it again when it can,
+still on the task's branch and not merged yet; DONE
 and CANCELED add a CLOSED line and move the task to CLOSED.org."
   (let ((old (plist-get task :state))
         remarks)
@@ -1134,10 +1149,7 @@ and CANCELED add a CLOSED line and move the task to CLOSED.org."
        (unless (mbork-tasks--prop task "ASSIGNEE")
          (let ((me (mbork-tasks--identity)))
            (mbork-tasks--at task (org-entry-put nil "ASSIGNEE" me))
-           (push (format "assigned to %s" me) remarks)))
-       (when (equal (plist-get task :file) "BACKLOG.org")
-         (mbork-tasks--move task "TODO.org")
-         (push "moved to TODO.org" remarks)))
+           (push (format "assigned to %s" me) remarks))))
       ("IN-REVIEW"
        (pcase-let ((`(,size . ,remark) (mbork-tasks--measure task new)))
          (push (if size remark (concat "SLOC_ACTUAL not measured: " remark)) remarks)))
@@ -1152,6 +1164,12 @@ and CANCELED add a CLOSED line and move the task to CLOSED.org."
        (mbork-tasks--at task (org-add-planning-info 'closed (mbork-tasks--now)))
        (mbork-tasks--move task "CLOSED.org")
        (push "moved to CLOSED.org" remarks)))
+    ;; Last, since a move leaves TASK's position stale.
+    (when (and (equal (plist-get task :file) "BACKLOG.org")
+               (member new mbork-tasks-open-states)
+               (not (equal new "TODO")))
+      (mbork-tasks--move task "TODO.org")
+      (push "moved to TODO.org" remarks))
     (if remarks (format " (%s)" (string-join (nreverse remarks) "; ")) "")))
 
 ;;;; Output

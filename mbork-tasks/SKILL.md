@@ -84,8 +84,9 @@ required, as the rest of the command line):
 `DONE` and `CANCELED` are final.  `state ID` lists where one task may
 go.  Besides the state, a transition:
 
-- to `STARTED`: moves the task from the backlog to `TODO.org`, and
-  assigns it to the caller when nobody is;
+- to `STARTED`: assigns the task to the caller when nobody is;
+- to `STARTED` or `WAITING`: moves the task from the backlog to
+  `TODO.org`, since the backlog holds only `TODO` tasks;
 - to `IN-REVIEW`: measures `SLOC_ACTUAL`, or says why it cannot;
 - to `DONE`: measures it again when still on the task's branch and
   that is not merged yet;
