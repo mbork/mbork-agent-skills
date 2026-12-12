@@ -227,20 +227,22 @@ bodies included, since Org reads such a line wherever it is: a
 (defun mbork-tasks--check-settings (path)
   "Stop unless the current buffer, PATH's text, holds only allowed settings.
 See `mbork-tasks-file-keywords'.  The text is not in Org mode yet.  All
-the lines not allowed are reported at once, one per line."
+the lines not allowed are reported at once, as lint errors are."
   (save-excursion
     (goto-char (point-min))
     (let ((case-fold-search t)
-          lines)
+          findings)
       (while (re-search-forward mbork-tasks-keyword-line-re nil t)
         (let ((keyword (upcase (match-string 1))))
           (unless (member keyword mbork-tasks-file-keywords)
-            (push (format "%s:%d: #+%s: is not a setting of a task file"
-                          (file-relative-name path) (line-number-at-pos) keyword)
-                  lines))))
-      (when lines
-        (mbork-tasks--fail 1 "%s\nremove them: Org would read them as settings"
-                           (string-join (nreverse lines) "\n"))))))
+            (push (mbork-tasks--finding path (line-number-at-pos) 'error
+                                        "#+%s: is not a setting of a task file" keyword)
+                  findings))))
+      (when findings
+        (dolist (finding (nreverse findings))
+          (mbork-tasks--err "%s" (mbork-tasks--format-finding finding)))
+        (mbork-tasks--fail 1 "%s holds settings not allowed (above); remove them"
+                           (file-relative-name path))))))
 
 (defun mbork-tasks--read-file (path)
   "A new Org buffer holding the contents of PATH.
