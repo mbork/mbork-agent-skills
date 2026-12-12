@@ -825,8 +825,9 @@ See `mbork-tasks--check-text' for what it must not hold."
     (mbork-tasks--fail 1 "%s must be one line" what)))
 
 (defconst mbork-tasks-trailing-tags-re
-  "\\(?:\\`\\|[ \t]\\)\\(?::[[:alnum:]_@#%]+\\)+:[ \t]*\\'"
-  "The end of a headline that Org reads as its tags.")
+  "\\(?:\\`\\|[ \t]\\):[[:alnum:]_@#%:]+:[ \t]*\\'"
+  "The end of a headline that Org reads as its tags.
+As Org's headline regexp has it, empty tags (:a::b:) included.")
 
 (defun mbork-tasks--check-title (title)
   "Stop unless TITLE is one line and ends in nothing Org reads as tags."

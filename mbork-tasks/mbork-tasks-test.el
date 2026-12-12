@@ -351,6 +351,7 @@ An empty match, such as \"\\\\'\" for the end, is replaced once."
                    ("T1" "title" "a\n** TODO T9 Injected") ("T1" "custom" "a\n:END:")
                    ("T1" "bad name" "x") ("T1" "a:b" "x")
                    ("T1" "title" "Ends in :db:") ("T1" "title" ":a:b:")
+                   ("T1" "title" "Ends in :a::b:")
                    ("T1" "deadline" "2026-12-20junk") ("T1" "deadline" "2026-02-30")
                    ("T1" "scheduled" "tomorrow")))
       (should (equal (car (apply #'mbork-tasks-test--run "set" bad)) 1)))
