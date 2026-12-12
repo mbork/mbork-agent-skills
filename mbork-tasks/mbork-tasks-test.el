@@ -864,7 +864,28 @@ compinit, without bashcompinit; completion-test.zsh drives the shell."
                     ("completion" "usage: mbork-tasks completion bash|zsh")))
       (let ((result (mbork-tasks-test--run (car case) "1" "2" "3")))
         (should (equal (car result) 1))
-        (should (string-match-p (regexp-quote (cadr case)) mbork-tasks-test--stderr))))))
+        (should (string-match-p (regexp-quote (cadr case)) mbork-tasks-test--stderr))))
+    (should (equal (car (mbork-tasks-test--run "add")) 1))
+    (should (string-match-p (regexp-quote "usage: mbork-tasks add [OPTIONS] TITLE")
+                            mbork-tasks-test--stderr))))
+
+(ert-deftest mbork-tasks-test-constants-match-the-template ()
+  (let ((template (mbork-tasks--file-string mbork-tasks-template))
+        (keywords nil)
+        (start 0))
+    (while (string-match mbork-tasks-keyword-line-re template start)
+      (cl-pushnew (upcase (match-string 1 template)) keywords :test #'equal)
+      (setq start (match-end 0)))
+    (should (equal (sort keywords #'string<)
+                   (sort (copy-sequence mbork-tasks-file-keywords) #'string<)))
+    ;; #+PRIORITIES: the highest, the lowest, the default.
+    (should (string-match "^#\\+PRIORITIES: \\([A-Z]\\) \\([A-Z]\\) \\([A-Z]\\)$" template))
+    (let ((highest (string-to-char (match-string 1 template)))
+          (lowest (string-to-char (match-string 2 template)))
+          (default (match-string 3 template)))
+      (should (equal mbork-tasks-priorities
+                     (mapcar #'char-to-string (number-sequence highest lowest))))
+      (should (member default mbork-tasks-priorities)))))
 
 ;;;; The CLI
 

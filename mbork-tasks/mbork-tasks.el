@@ -851,7 +851,9 @@ VALUE."
     time))
 
 (defconst mbork-tasks-priorities '("A" "B" "C")
-  "The priorities, highest first, as the template's #+PRIORITIES has them.")
+  "The priorities, highest first.
+The template's #+PRIORITIES: gives the highest, the lowest and the
+default, A C B; a test keeps the two in step.")
 
 (defun mbork-tasks--check-priority (value)
   "VALUE as a priority character; stop unless it is one of the priorities.
@@ -1277,7 +1279,7 @@ and CANCELED add a CLOSED line and move the task to CLOSED.org."
     ;; Last, since a move leaves TASK's position stale.
     (when (and (equal (plist-get task :file) "BACKLOG.org")
                (member new mbork-tasks-open-states)
-               (not (equal new "TODO")))
+               (not (member new (cdr (assoc "BACKLOG.org" mbork-tasks-file-states)))))
       (mbork-tasks--move task "TODO.org")
       (push "moved to TODO.org" remarks))
     (if remarks (format " (%s)" (string-join (nreverse remarks) "; ")) "")))
@@ -1523,7 +1525,7 @@ Either may be nil; see `mbork-tasks-cmd-init'."
                                             mbork-tasks-add-flags))
                (title (string-trim (string-join words " "))))
     (when (string-empty-p title)
-      (mbork-tasks--fail 1 "no title; usage: mbork-tasks add [OPTIONS] TITLE"))
+      (mbork-tasks--usage-error "add"))
     (mbork-tasks--check-title title)
     (mbork-tasks--with-files
       (mbork-tasks--require-clean)
