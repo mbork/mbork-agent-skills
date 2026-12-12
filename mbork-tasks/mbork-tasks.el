@@ -247,8 +247,8 @@ is stale."
   "The lock file in the task directory.")
 
 (defvar mbork-tasks-lock-tries 20
-  "How many times a command tries to take a held lock, a quarter of a
-second apart, before it gives up.")
+  "How many times a command tries to take a held lock before it gives up.
+The tries are a quarter of a second apart.")
 
 (defun mbork-tasks--lock-owner ()
   "What the lock of this process points to: USER@HOST.PID."
@@ -326,13 +326,13 @@ The task directory is locked meanwhile; see `mbork-tasks--lock'."
   "A task's headline text: the ID, then the title.")
 
 (defun mbork-tasks--subtree-end ()
-  "The end of the subtree at point: where the next headline of its level,
-or a higher one, starts."
+  "The end of the subtree at point.
+That is where the next headline of its level, or a higher one, starts."
   (save-excursion (org-end-of-subtree t t) (point)))
 
 (defun mbork-tasks--top-headlines ()
-  "The top-level headlines of the current buffer, in order, as Org parses
-them: plists of :title (without the tags), :pos, :line, :keyword and
+  "The top-level headlines of the current buffer, in order, as Org parses them.
+Each is a plist of :title (without the tags), :pos, :line, :keyword and
 :priority."
   (org-with-wide-buffer
    (goto-char (point-min))
@@ -1034,8 +1034,8 @@ Return nil when it fails, or when there is no git to run."
       (file-missing nil))))
 
 (defun mbork-tasks--task-branch-p (branch id)
-  "Non-nil when BRANCH is named after the task ID: t42, or t42 followed by
--, _ or /, in any case."
+  "Non-nil when BRANCH is named after the task ID.
+That is t42, or t42 followed by -, _ or /, in any case."
   (string-match-p (concat "\\`" (regexp-quote (downcase id)) "\\([-_/]\\|\\'\\)")
                   (downcase branch)))
 
@@ -1067,9 +1067,7 @@ byte) counts as nothing, as git diff --numstat counts it."
                        files))))
 
 (defun mbork-tasks--diff-size (id &optional merged-is-done-flag)
-  "The lines changed for task ID, or a string saying why they cannot be
-measured.
-
+  "The lines changed for task ID, or why they cannot be measured.
 They can when the current repository -- the project, not a task
 repository -- is on a branch named after ID: the lines added and deleted
 since it left main or master, uncommitted changes and new files not yet
@@ -1153,8 +1151,8 @@ and CANCELED add a CLOSED line and move the task to CLOSED.org."
 ;;;; Output
 
 (defun mbork-tasks--task-line (task)
-  "TASK on one line, in the columns of column view: ID, state, priority,
-assignee, title."
+  "TASK on one line, in the columns of column view.
+The columns: ID, state, priority, assignee, title."
   (format "%-5s %-9s %-4s %-8s %s"
           (or (plist-get task :id) "?")
           (or (plist-get task :state) "?")
@@ -1298,10 +1296,11 @@ STAMP and AUTHOR are nil when Current was never written."
 ;;;; Commands
 
 (defun mbork-tasks-cmd-init (args)
-  "Create the three task files: in the directory in ARGS, or else in the
-repository's private directory, tasks/ -- $USER.local/ when there is
-none yet.  Commit them: to Git when the directory is the top of a Git
-work tree, else to RCS, creating RCS/."
+  "Create the three task files, and commit them.
+They go in the directory in ARGS, or else in tasks/ in the repository's
+private directory -- $USER.local/ when there is none yet.  They go to
+Git when the directory is the top of a Git work tree, else to RCS,
+creating RCS/."
   (let* ((dir (file-name-as-directory
                (if args
                    (expand-file-name (car args))
@@ -1446,15 +1445,15 @@ An empty or missing value removes it."
       (mbork-tasks--require-clean)
       (let* ((task (mbork-tasks--find (car args)))
              (id (plist-get task :id))
-             (empty (string-empty-p value)))
+             (empty-flag (string-empty-p value)))
         (pcase (downcase field)
           ("title"
-           (when empty
+           (when empty-flag
              (mbork-tasks--fail 1 "a task needs a title"))
            (mbork-tasks--rewrite-headline task :title value))
           ("priority"
            (mbork-tasks--rewrite-headline
-            task :priority (if (or empty (equal (downcase value) "none"))
+            task :priority (if (or empty-flag (equal (downcase value) "none"))
                                nil
                              (mbork-tasks--check-priority value))))
           ("tags"
@@ -1462,20 +1461,20 @@ An empty or missing value removes it."
           ((and (or "scheduled" "deadline") kind)
            (let ((what (intern kind)))
              (mbork-tasks--at task
-               (if empty
+               (if empty-flag
                    (org-add-planning-info nil nil what)
                  (unless (string-match-p "\\`[0-9]\\{4\\}-[0-9][0-9]-[0-9][0-9]" value)
                    (mbork-tasks--fail 1 "%s needs a date, YYYY-MM-DD" kind))
                  (org-add-planning-info what (org-read-date nil t value))))))
           (_
            (let ((property (mbork-tasks--property-name field)))
-             (if empty
+             (if empty-flag
                  (progn
                    (mbork-tasks--check-settable property)
                    (mbork-tasks--at task (org-entry-delete nil property)))
                (let ((checked (mbork-tasks--check-property property value)))
                  (mbork-tasks--at task (org-entry-put nil property checked)))))))
-        (mbork-tasks--write "%s %s of %s" (if empty "Removed" "Set") field id)))))
+        (mbork-tasks--write "%s %s of %s" (if empty-flag "Removed" "Set") field id)))))
 
 (defun mbork-tasks-cmd-state (args)
   "Move a task to another state; with no state, print where it may go."
@@ -1549,8 +1548,9 @@ An empty or missing value removes it."
                           (if (equal old "TODO") "" (format " (%s -> TODO)" old))))))
 
 (defun mbork-tasks-cmd-status (args)
-  "Print the board: the tasks of TODO.org by state, the other files'
-counts, and how many lint findings there are."
+  "Print the board.
+That is the tasks of TODO.org by state, the other files' counts, and
+how many lint findings there are."
   (when args
     (mbork-tasks--fail 1 "usage: mbork-tasks status"))
   (mbork-tasks--with-files
@@ -1599,7 +1599,7 @@ counts, and how many lint findings there are."
 (defun mbork-tasks--next (me count)
   "The next COUNT tasks for ME, each as (TASK . REASON)."
   (let* ((tasks (mbork-tasks--all-tasks))
-         (solo (<= (length (mbork-tasks--assignees)) 1))
+         (solo-flag (<= (length (mbork-tasks--assignees)) 1))
          (ready (seq-filter (lambda (task)
                               (and (member (plist-get task :state) mbork-tasks-open-states)
                                    (not (mbork-tasks--open-blockers task tasks))
@@ -1618,8 +1618,8 @@ counts, and how many lint findings there are."
          ;; team, the others'.
          (review (seq-filter (lambda (task)
                                (and (equal (plist-get task :state) "IN-REVIEW")
-                                    (or solo (not (equal (mbork-tasks--prop task "ASSIGNEE")
-                                                         me)))))
+                                    (or solo-flag
+                                        (not (equal (mbork-tasks--prop task "ASSIGNEE") me)))))
                              tasks))
          (result
           (append
@@ -1647,16 +1647,15 @@ counts, and how many lint findings there are."
     (when (cdr positional)
       (mbork-tasks--fail 1 "usage: mbork-tasks next [-n N] [WHO]"))
     (mbork-tasks--with-files
-      (let* ((me (or (car positional) (mbork-tasks--identity)))
-             (next (progn
-                     (unless (member me (mbork-tasks--assignees))
-                       (mbork-tasks--fail 1 "%s is not in ASSIGNEE_ALL" me))
-                     (mbork-tasks--next me (string-to-number count-string)))))
-        (if (null next)
-            (mbork-tasks--out "Nothing ready for %s" me)
-          (dolist (entry next)
-            (mbork-tasks--out "%s  (%s)" (mbork-tasks--task-line (car entry))
-                              (cdr entry))))))))
+      (let ((me (or (car positional) (mbork-tasks--identity))))
+        (unless (member me (mbork-tasks--assignees))
+          (mbork-tasks--fail 1 "%s is not in ASSIGNEE_ALL" me))
+        (let ((next (mbork-tasks--next me (string-to-number count-string))))
+          (if (null next)
+              (mbork-tasks--out "Nothing ready for %s" me)
+            (dolist (entry next)
+              (mbork-tasks--out "%s  (%s)" (mbork-tasks--task-line (car entry))
+                                (cdr entry)))))))))
 
 (defun mbork-tasks-cmd-wrap (args)
   "Make a file the Current of a task's notes, keeping the old one in History."
@@ -1676,8 +1675,8 @@ counts, and how many lint findings there are."
                                                  (plist-get task :id))))))))
 
 (defun mbork-tasks-cmd-resume (args)
-  "Print a task and the Current of its notes: the task given, or the one
-the caller wrapped last."
+  "Print a task and the Current of its notes.
+The task is the one given, or else the one the caller wrapped last."
   (when (cdr args)
     (mbork-tasks--fail 1 "usage: mbork-tasks resume [ID]"))
   (mbork-tasks--with-files
@@ -1701,8 +1700,9 @@ the caller wrapped last."
   "The message of the lint's error about a duplicated ID.")
 
 (defun mbork-tasks-cmd-renumber (args)
-  "Give a task a new ID: the task given, or of a duplicated ID, the one
-added last.  The new ID is the one given, or the next free one."
+  "Give a task a new ID, the one given or else the next free one.
+When several tasks share the ID given, the one added last gets the new
+ID."
   (unless (<= 1 (length args) 2)
     (mbork-tasks--fail 1 "usage: mbork-tasks renumber ID [NEW-ID]"))
   (mbork-tasks--with-files
