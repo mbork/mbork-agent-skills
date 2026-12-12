@@ -274,6 +274,27 @@ The tries are a quarter of a second apart.")
        (equal (match-string 1 owner) (system-name))
        (not (process-attributes (string-to-number (match-string 2 owner))))))
 
+(defun mbork-tasks--break-stale-lock (lock owner)
+  "Remove LOCK, left by OWNER, a process that is gone.
+Two commands can find the same stale lock, and the slower one would
+delete the lock the faster one has just taken.  So the lock is first
+renamed to a name of this process's own, which is atomic: only one of
+them gets the stale lock.  The other gets the new one, and puts it back.
+Should a third command take the lock in that moment, a write can still
+be lost; that needs three commands at once and a stale lock."
+  (let ((mine (format "%s.%d" lock (emacs-pid))))
+    (condition-case nil
+        (progn
+          (rename-file lock mine t)
+          (let ((target (file-symlink-p mine)))
+            (unless (equal target owner)
+              (condition-case nil
+                  (make-symbolic-link target lock)
+                (file-already-exists nil)))
+            (delete-file mine)))
+      ;; Another command has renamed it first.
+      (file-missing nil))))
+
 (defun mbork-tasks--lock (dir)
   "Take the lock of the task directory DIR; return its file name.
 Wait while another command holds it, and stop with exit code 2 when it
@@ -289,7 +310,7 @@ does not let go."
         (file-already-exists
          (let ((owner (file-symlink-p lock)))
            (cond ((and owner (mbork-tasks--stale-lock-p owner))
-                  (delete-file lock))
+                  (mbork-tasks--break-stale-lock lock owner))
                  ((<= (setq tries (1- tries)) 0)
                   (mbork-tasks--fail 2 "%s is locked by %s; %s"
                                      (abbreviate-file-name dir) (or owner "?")

@@ -145,7 +145,21 @@
       (delete-file lock)
       (make-symbolic-link (format "other@%s.%d" (system-name) 999999999) lock)
       (mbork-tasks-test--ok "add" "Two")
-      (should-not (file-symlink-p lock)))))
+      (should-not (file-symlink-p lock))
+      ;; A stale lock replaced by a fresh one before this command
+      ;; renamed it: the fresh one is put back.
+      (let ((fresh (format "other@%s.%d" (system-name) (emacs-pid)))
+            (stale (format "other@%s.%d" (system-name) 999999999)))
+        (make-symbolic-link fresh lock)
+        (mbork-tasks--break-stale-lock lock stale)
+        (should (equal (file-symlink-p lock) fresh))
+        (delete-file lock)
+        (make-symbolic-link stale lock)
+        (mbork-tasks--break-stale-lock lock stale)
+        (should-not (file-symlink-p lock))
+        ;; Gone already, renamed by another command: nothing to do.
+        (mbork-tasks--break-stale-lock lock stale)
+        (should-not (directory-files dir nil "\\.lock\\."))))))
 
 ;;;; Lint
 
