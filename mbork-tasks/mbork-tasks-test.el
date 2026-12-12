@@ -554,8 +554,7 @@ match at all is an error: the test would check nothing."
     (should (equal (mbork-tasks-test--ok "state" "T4" "done")
                    "T4: IN-REVIEW -> DONE (moved to CLOSED.org)\n"))
     (delete-file "scratch.txt")
-    (should-not (string-match-p "SLOC_ACTUAL: +1$"
-                                (mbork-tasks-test--private-file "CLOSED.org")))))
+    (should-not (string-match-p "SLOC_ACTUAL" (mbork-tasks-test--ok "show" "T4")))))
 
 (ert-deftest mbork-tasks-test-review-without-git ()
   (mbork-tasks-test--in-repo
