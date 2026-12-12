@@ -719,8 +719,9 @@
 ;;;; Completion
 
 (defun mbork-tasks-test--complete (&rest words)
-  "The completions bash offers for WORDS, the last one being completed."
-  (let ((script (expand-file-name "completion.bash" mbork-tasks-directory)))
+  "The completions bash offers for WORDS, the last one being completed.
+The script is the one `mbork-tasks completion bash' prints."
+  (let ((script (mbork-tasks-test--write-text (mbork-tasks-test--ok "completion" "bash"))))
     (split-string
      (mbork-tasks-test--output
       "bash" "-c"
@@ -740,8 +741,12 @@
     (should (equal (mbork-tasks-test--complete "show" "") '("T2" "T1")))
     (should (equal (mbork-tasks-test--complete "state" "T1" "IN") '("IN-REVIEW")))
     (should (equal (mbork-tasks-test--complete "add" "--pr") '("--priority")))
-    (should (string-match-p "complete -F _mbork_tasks mbork-tasks"
-                            (mbork-tasks-test--ok "completion" "bash")))
+    (should (equal (mbork-tasks-test--complete "add" "--t") '("--todo" "--tags")))
+    (should (equal (mbork-tasks-test--complete "set" "T1" "SL") '("SLOC" "SLOC_ACTUAL")))
+    (should (equal (mbork-tasks-test--complete "ren") '("renumber")))
+    (let ((script (mbork-tasks-test--ok "completion" "bash")))
+      (should (string-match-p "complete -F _mbork_tasks mbork-tasks" script))
+      (should-not (string-match-p "{{" script)))
     (should (equal (car (mbork-tasks-test--run "completion" "fish")) 1))))
 
 ;;;; The CLI

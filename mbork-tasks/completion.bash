@@ -1,13 +1,11 @@
-# * Completion of mbork-tasks commands, for bash and zsh
+# * Completion of mbork-tasks commands, for bash
 # Enable it in ~/.bashrc with:
 #
 #   eval "$(mbork-tasks completion bash)"
 #
-# In ~/.zshrc, load bash's completion system first:
-#
-#   autoload -U +X bashcompinit && bashcompinit
-#   eval "$(mbork-tasks completion bash)"
-#
+# This file is a template: `mbork-tasks completion bash' fills in its
+# lists of commands, options, fields and states from the Elisp, so
+# source that command's output, not this file.
 # Task IDs come from the headlines of the task files, read with sed, so
 # that TAB never starts Emacs.
 
@@ -53,8 +51,7 @@ _mbork_tasks_reply() {
 _mbork_tasks() {
 	local cur=${COMP_WORDS[COMP_CWORD]}
 	local prev=${COMP_WORDS[COMP_CWORD-1]}
-	local commands='init add show body set-body set state promote demote status next
-		wrap resume lint commit renumber completion help'
+	local commands='{{COMMANDS}}'
 	if ((COMP_CWORD == 1)); then
 		_mbork_tasks_reply -W "$commands" -- "$cur"
 		return
@@ -70,10 +67,7 @@ _mbork_tasks() {
 				--priority) _mbork_tasks_reply -W 'A B C' -- "$cur" ;;
 				--blocked-by) _mbork_tasks_reply -W "$(_mbork_tasks_ids)" -- "$cur" ;;
 				--assignee | --effort | --sloc | --tags) COMPREPLY=() ;;
-				*)
-					_mbork_tasks_reply -W '--todo --priority --assignee --effort --sloc
-						--blocked-by --tags --body' -- "$cur"
-					;;
+				*) _mbork_tasks_reply -W '{{ADD_OPTIONS}}' -- "$cur" ;;
 			esac
 			;;
 		show | body | promote | demote | resume | renumber)
@@ -92,15 +86,14 @@ _mbork_tasks() {
 			if ((position == 1)); then
 				_mbork_tasks_reply -W "$(_mbork_tasks_ids)" -- "$cur"
 			elif ((position == 2)); then
-				_mbork_tasks_reply -W 'title priority tags scheduled deadline ASSIGNEE
-					Effort SLOC BLOCKED_BY' -- "$cur"
+				_mbork_tasks_reply -W '{{SET_FIELDS}}' -- "$cur"
 			fi
 			;;
 		state)
 			if ((position == 1)); then
 				_mbork_tasks_reply -W "$(_mbork_tasks_ids)" -- "$cur"
 			elif ((position == 2)); then
-				_mbork_tasks_reply -W 'TODO STARTED IN-REVIEW WAITING DONE CANCELED' -- "$cur"
+				_mbork_tasks_reply -W '{{STATES}}' -- "$cur"
 			fi
 			;;
 		next)

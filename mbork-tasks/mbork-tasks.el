@@ -1306,13 +1306,18 @@ work tree, else to RCS, creating RCS/."
         (mbork-tasks--out "Lint: clean"))
       (if (mbork-tasks--errors findings) 1 0))))
 
+(defconst mbork-tasks-add-options
+  '("--priority" "--assignee" "--effort" "--sloc" "--blocked-by" "--tags" "--body")
+  "The options of `mbork-tasks add' that take a value.")
+
+(defconst mbork-tasks-add-flags '("--todo")
+  "The options of `mbork-tasks add' that take none.")
+
 (defun mbork-tasks-cmd-add (args)
   "Add a task to the backlog, or with --todo to TODO.org; print its ID."
   (pcase-let* ((`(,options . ,words)
-                (mbork-tasks--parse-options
-                 args '("--priority" "--assignee" "--effort" "--sloc" "--blocked-by"
-                        "--tags" "--body")
-                 '("--todo")))
+                (mbork-tasks--parse-options args mbork-tasks-add-options
+                                            mbork-tasks-add-flags))
                (title (string-trim (string-join words " "))))
     (when (string-empty-p title)
       (mbork-tasks--fail 1 "no title; usage: mbork-tasks add [OPTIONS] TITLE"))
@@ -1724,13 +1729,33 @@ under RCS, a deleted file keeps its history."
                                              (if (string-empty-p message) "Hand edits" message))))
         (mbork-tasks--out (if committed "Committed the task files" "Nothing committed"))))))
 
+(defconst mbork-tasks-set-fields '("title" "priority" "tags" "scheduled" "deadline")
+  "The fields of `mbork-tasks set' besides properties.")
+
+;; Defined with the CLI, below.
+(defvar mbork-tasks-commands)
+
+(defun mbork-tasks--completion-lists ()
+  "The lists the completion script completes from: (PLACEHOLDER . WORDS).
+They come from the constants the commands use, so that the script never
+falls out of step with them."
+  (list (cons "{{COMMANDS}}" (append (mapcar #'car mbork-tasks-commands) '("help")))
+        (cons "{{ADD_OPTIONS}}" (append mbork-tasks-add-flags mbork-tasks-add-options))
+        (cons "{{SET_FIELDS}}" (append mbork-tasks-set-fields mbork-tasks-known-properties))
+        (cons "{{STATES}}" (mapcar #'car mbork-tasks-transitions))))
+
 (defun mbork-tasks-cmd-completion (args)
-  "Print the shell completion script; bash's serves zsh too."
+  "Print the shell completion script, its lists filled in from the code."
   (unless (equal args '("bash"))
-    (mbork-tasks--fail 1 "usage: mbork-tasks completion bash (zsh: see the script)"))
-  (princ (with-temp-buffer
-           (insert-file-contents (expand-file-name "completion.bash" mbork-tasks-directory))
-           (buffer-string))))
+    (mbork-tasks--fail 1 "usage: mbork-tasks completion bash"))
+  (let ((script (with-temp-buffer
+                  (let ((coding-system-for-read 'utf-8))
+                    (insert-file-contents (expand-file-name "completion.bash"
+                                                            mbork-tasks-directory)))
+                  (buffer-string))))
+    (dolist (entry (mbork-tasks--completion-lists))
+      (setq script (string-replace (car entry) (string-join (cdr entry) " ") script)))
+    (princ script)))
 
 ;;;; The CLI
 
