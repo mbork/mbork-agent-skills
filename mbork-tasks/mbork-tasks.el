@@ -218,9 +218,11 @@ is stale."
 
 (defconst mbork-tasks-file-keywords '("TITLE" "STARTUP" "TODO" "PRIORITIES" "PROPERTY" "COLUMNS")
   "The settings a task file may hold: the template's.
-Any other stops every command before Org reads the file, as Org follows
-#+SETUPFILE: when it sets up the buffer, reading another file or
-fetching a URL.")
+Any other stops every command, read-only ones too, before Org reads the
+file, as Org follows #+SETUPFILE: when it sets up the buffer, reading
+another file or fetching a URL.  That holds anywhere in the file, task
+bodies included, since Org reads such a line wherever it is: a
+#+NAME: or #+RESULTS: added to a body by hand stops the commands too.")
 
 (defun mbork-tasks--check-settings (path)
   "Stop unless the current buffer, PATH's text, holds only allowed settings.
