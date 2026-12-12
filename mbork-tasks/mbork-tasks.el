@@ -1459,16 +1459,16 @@ Either may be nil; see `mbork-tasks-cmd-init'."
                     (or (mbork-tasks--private-dir default-directory)
                         (expand-file-name (concat (user-login-name) ".local") root)))))))
          (existing (seq-filter (lambda (name) (file-exists-p (expand-file-name name dir)))
-                               mbork-tasks-file-names)))
+                               mbork-tasks-file-names))
+         (project (or project-option
+                      (file-name-nondirectory
+                       (directory-file-name (or (mbork-tasks--repo-root dir) dir))))))
     (when existing
       (mbork-tasks--fail 1 "%s already holds %s" (abbreviate-file-name dir)
                          (string-join existing ", ")))
+    (mbork-tasks--check-one-line project "the project name")
     (make-directory dir t)
-    (let ((template (mbork-tasks--file-string mbork-tasks-template))
-          (project (or project-option
-                       (file-name-nondirectory
-                        (directory-file-name (or (mbork-tasks--repo-root dir) dir))))))
-      (mbork-tasks--check-one-line project "the project name")
+    (let ((template (mbork-tasks--file-string mbork-tasks-template)))
       (dolist (name mbork-tasks-file-names)
         (let ((text template))
           ;; The project last, so that nothing in its name is taken for a

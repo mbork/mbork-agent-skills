@@ -127,7 +127,7 @@ An empty match, such as \"\\\\'\" for the end, is replaced once."
     (should (equal (car (mbork-tasks-test--run "init" dir)) 1))
     ;; Nor does a project name taken from a directory span two lines.
     (should (equal (car (mbork-tasks-test--run "init" "bad\nname")) 1))
-    (should-not (file-exists-p (expand-file-name "bad\nname/TODO.org" dir)))))
+    (should-not (file-exists-p (expand-file-name "bad\nname" dir)))))
 
 (ert-deftest mbork-tasks-test-private-directory ()
   (mbork-tasks-test--in-repo
