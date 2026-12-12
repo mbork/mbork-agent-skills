@@ -224,15 +224,21 @@ fetching a URL.")
 
 (defun mbork-tasks--check-settings (path)
   "Stop unless the current buffer, PATH's text, holds only allowed settings.
-See `mbork-tasks-file-keywords'.  The text is not in Org mode yet."
+See `mbork-tasks-file-keywords'.  The text is not in Org mode yet.  All
+the lines not allowed are reported at once, one per line."
   (save-excursion
     (goto-char (point-min))
-    (let ((case-fold-search t))
+    (let ((case-fold-search t)
+          lines)
       (while (re-search-forward mbork-tasks-keyword-line-re nil t)
         (let ((keyword (upcase (match-string 1))))
           (unless (member keyword mbork-tasks-file-keywords)
-            (mbork-tasks--fail 1 "%s:%d: #+%s: is not a setting of a task file; remove it"
-                               (file-relative-name path) (line-number-at-pos) keyword)))))))
+            (push (format "%s:%d: #+%s: is not a setting of a task file"
+                          (file-relative-name path) (line-number-at-pos) keyword)
+                  lines))))
+      (when lines
+        (mbork-tasks--fail 1 "%s\nremove them: Org would read them as settings"
+                           (string-join (nreverse lines) "\n"))))))
 
 (defun mbork-tasks--read-file (path)
   "A new Org buffer holding the contents of PATH.

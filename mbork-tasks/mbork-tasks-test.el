@@ -227,12 +227,15 @@ match at all is an error: the test would check nothing."
   (mbork-tasks-test--in-dir
     ;; Refused before Org reads the file, by every command, read-only
     ;; ones too; the template's own settings pass.
-    (mbork-tasks-test--edit-file "BACKLOG.org" "\\'" "#+setupfile: elsewhere.org\n")
+    (mbork-tasks-test--edit-file "BACKLOG.org" "\\'"
+                                 "#+setupfile: elsewhere.org\n#+INCLUDE: other.org\n")
     (dolist (command '("lint" "status"))
       (should (equal (car (mbork-tasks-test--run command)) 1))
-      (should (string-match-p
-               "BACKLOG.org:[0-9]+: #\\+SETUPFILE: is not a setting of a task file"
-               mbork-tasks-test--stderr)))))
+      ;; Every line not allowed, in one go.
+      (dolist (keyword '("SETUPFILE" "INCLUDE"))
+        (should (string-match-p
+                 (format "BACKLOG.org:[0-9]+: #\\+%s: is not a setting of a task file" keyword)
+                 mbork-tasks-test--stderr))))))
 
 (ert-deftest mbork-tasks-test-lint-keyword-on-section ()
   (mbork-tasks-test--in-dir
