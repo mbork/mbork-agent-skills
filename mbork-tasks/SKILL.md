@@ -28,7 +28,10 @@ is `<skill-dir>/mbork-tasks`.  Run it from anywhere in the project.
   the question (`status`, `next`, `show`, `body`, `resume`).
 - **Prose goes through a file.**  A description or a hand-off is
   written to a fresh temporary file (`mktemp`), whose path is passed
-  to the command; never put prose on the command line.
+  to the command; never put prose on the command line.  It may hold
+  no headline, no `:PROPERTIES:`/`:LOGBOOK:`/`:END:` line and no
+  `#+KEYWORD:` line (Org reads those as settings of the whole file);
+  blocks (`#+begin_src`) are fine.  The commands refuse the rest.
 - **`DONE` and `CANCELED` only when the human says so**, never on
   your own initiative, however finished the work looks: the human
   reviews it first.

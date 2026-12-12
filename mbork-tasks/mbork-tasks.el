@@ -73,6 +73,12 @@
   "\\`\\[[0-9]\\{4\\}-[0-9][0-9]-[0-9][0-9] [A-Za-z]+\\( [0-9][0-9]:[0-9][0-9]\\)?\\]\\'"
   "A whole inactive Org timestamp, with or without a time.")
 
+(defconst mbork-tasks-keyword-line-re "^[ \t]*#\\+[[:alnum:]_-]+:"
+  "A #+KEYWORD: line.
+Org reads in-buffer settings (#+TODO:, #+PROPERTY:, #+SETUPFILE: ...)
+from such lines anywhere in a file, so one inside a task would change
+the whole file.  The lines of a block (#+begin_src) have no colon.")
+
 ;;;; Errors and output
 
 ;; Commands report through these, never through `error': a failure carries
@@ -428,10 +434,13 @@ only handle there, if there is only one."
                   findings))))
       (nreverse findings))))
 
-(defun mbork-tasks--lint-nesting (file)
-  "Findings about headlines nested inside tasks in FILE."
+(defun mbork-tasks--lint-tasks-section (file)
+  "Findings about lines of FILE's * Tasks that no task may hold.
+Those are nested headlines (tasks are flat) and #+KEYWORD: lines, which
+Org reads as settings of the whole file."
   (with-current-buffer (mbork-tasks--buffer file)
     (let ((bounds (mbork-tasks--section-bounds "Tasks"))
+          (case-fold-search t)
           findings)
       (when bounds
         (org-with-wide-buffer
@@ -439,8 +448,14 @@ only handle there, if there is only one."
          (while (re-search-forward "^\\*\\*\\*+ " (cdr bounds) t)
            (push (mbork-tasks--finding file (line-number-at-pos) 'error
                                        "a headline inside a task; tasks are flat")
+                 findings))
+         (goto-char (car bounds))
+         (while (re-search-forward mbork-tasks-keyword-line-re (cdr bounds) t)
+           (push (mbork-tasks--finding file (line-number-at-pos) 'error
+                                       "%s inside * Tasks; settings belong in * Config"
+                                       (string-trim (match-string 0)))
                  findings))))
-      (nreverse findings))))
+      (seq-sort-by #'cadr #'< findings))))
 
 (defun mbork-tasks--lint-task (task team ids)
   "Findings about TASK, given the TEAM's handles and all task IDS."
@@ -521,7 +536,7 @@ only handle there, if there is only one."
     (dolist (file mbork-tasks-file-names)
       (setq findings (append findings
                              (mbork-tasks--lint-structure file)
-                             (mbork-tasks--lint-nesting file))))
+                             (mbork-tasks--lint-tasks-section file))))
     (unless team
       (push (mbork-tasks--finding "TODO.org" 1 'error "ASSIGNEE_ALL lists nobody") findings))
     (dolist (task tasks)
@@ -587,24 +602,39 @@ taking none.  OPTIONS is an alist from option to value (t for a flag)."
               (t (push arg positional)))))
     (cons (nreverse options) (nreverse positional))))
 
+(defun mbork-tasks--check-text (text source what)
+  "Stop unless TEXT, from SOURCE, is fit for WHAT in a task file.
+The text must not hold a headline, a line that opens or closes a drawer
+of Org's own, which would break the task's structure, or a #+KEYWORD:
+line, which would change the settings of the whole file."
+  (let ((case-fold-search t))
+    (when (string-match "^\\*+[ \t]" text)
+      (mbork-tasks--fail 1 "%s holds a headline (a line starting with *), not allowed in %s"
+                         source what))
+    (when (string-match "^[ \t]*:\\(PROPERTIES\\|LOGBOOK\\|END\\):[ \t]*$" text)
+      (mbork-tasks--fail 1 "%s holds a :%s: line, not allowed in %s"
+                         source (upcase (match-string 1 text)) what))
+    (when (string-match mbork-tasks-keyword-line-re text)
+      (mbork-tasks--fail 1 "%s holds a %s line, not allowed in %s (Org reads it as a setting)"
+                         source (string-trim (match-string 0 text)) what))))
+
 (defun mbork-tasks--read-text-file (file what)
   "The contents of FILE, checked to be fit for WHAT in a task file.
-The text must not hold a headline or a line that opens or closes a
-drawer of Org's own, which would break the task's structure."
+See `mbork-tasks--check-text' for what it must not hold."
   (unless (file-readable-p file)
     (mbork-tasks--fail 1 "cannot read %s" file))
   (let ((text (with-temp-buffer
                 (let ((coding-system-for-read 'utf-8))
                   (insert-file-contents file))
                 (buffer-string))))
-    (when (string-match "^\\*+[ \t]" text)
-      (mbork-tasks--fail 1 "%s holds a headline (a line starting with *), not allowed in %s"
-                         file what))
-    (when (string-match "^[ \t]*:\\(PROPERTIES\\|LOGBOOK\\|END\\):[ \t]*$" text)
-      (mbork-tasks--fail 1 "%s holds a :%s: line, not allowed in %s"
-                         file (match-string 1 text) what))
+    (mbork-tasks--check-text text file what)
     (setq text (string-trim-right text))
     (if (string-empty-p text) "" (concat text "\n"))))
+
+(defun mbork-tasks--check-one-line (value what)
+  "Stop when VALUE, for WHAT, spans more than one line."
+  (when (string-match-p "\n" value)
+    (mbork-tasks--fail 1 "%s must be one line" what)))
 
 (defun mbork-tasks--check-priority (value)
   "VALUE as a priority character; stop unless it is A, B or C."
@@ -648,7 +678,10 @@ drawer of Org's own, which would break the task's structure."
   "Properties written with the case given here, whatever case the user types.")
 
 (defun mbork-tasks--property-name (name)
-  "NAME as a property: a known one in its own case, any other upcased."
+  "NAME as a property: a known one in its own case, any other upcased.
+Stop unless NAME is letters, digits, _ and -."
+  (unless (string-match-p "\\`[[:alnum:]_-]+\\'" name)
+    (mbork-tasks--fail 1 "not a property name: %s" name))
   (or (seq-find (lambda (known) (string-equal-ignore-case known name))
                 mbork-tasks-known-properties)
       (upcase name)))
@@ -1140,8 +1173,7 @@ work tree, else to RCS, creating RCS/."
                (title (string-trim (string-join words " "))))
     (when (string-empty-p title)
       (mbork-tasks--fail 1 "no title; usage: mbork-tasks add [OPTIONS] TITLE"))
-    (when (string-match-p "\n" title)
-      (mbork-tasks--fail 1 "the title must be one line"))
+    (mbork-tasks--check-one-line title "the title")
     (mbork-tasks--with-files
       (mbork-tasks--require-clean)
       (let* ((file (if (assoc "--todo" options) "TODO.org" "BACKLOG.org"))
@@ -1222,6 +1254,7 @@ An empty or missing value removes it."
     (mbork-tasks--fail 1 "usage: mbork-tasks set ID FIELD [VALUE]"))
   (let ((field (nth 1 args))
         (value (string-trim (string-join (nthcdr 2 args) " "))))
+    (mbork-tasks--check-one-line value "the value")
     (mbork-tasks--with-files
       (mbork-tasks--require-clean)
       (let* ((task (mbork-tasks--find (car args)))
@@ -1276,6 +1309,8 @@ An empty or missing value removes it."
         (let* ((new (upcase (nth 1 args)))
                (note (string-trim (string-join (nthcdr 2 args) " ")))
                (note (unless (string-empty-p note) note)))
+          (when note
+            (mbork-tasks--check-text note "the note" "a LOGBOOK"))
           (unless (assoc new mbork-tasks-transitions)
             (mbork-tasks--fail 1 "no state %s; the states are %s" new
                                (string-join (mapcar #'car mbork-tasks-transitions) ", ")))

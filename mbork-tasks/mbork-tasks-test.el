@@ -112,13 +112,15 @@
              ":BLOCKED_BY: T9\n:END:\nDone when: never.\n"
              "*** nested\n"
              "** TODO T1 Same ID\n"
+             "#+PROPERTY: ASSIGNEE_ALL+ janek\n"
              "** TODO no ID\n"))
     (let* ((result (mbork-tasks-test--run "lint"))
            (out (cadr result)))
       (should (equal (car result) 1))
       (dolist (expected '("STARTED in BACKLOG.org" "CREATED_BY janek is not in ASSIGNEE_ALL"
                           "BLOCKED_BY names T9" "tasks are flat" "T1 is also at"
-                          "no task ID" "no CREATED property"))
+                          "no task ID" "no CREATED property"
+                          "#+PROPERTY: inside * Tasks"))
         (should (string-match-p (regexp-quote expected) out))))))
 
 (ert-deftest mbork-tasks-test-lint-config-must-match ()
@@ -180,9 +182,21 @@
     (should (equal (car (mbork-tasks-test--run "add" "--assignee" "nobody" "Title")) 1))
     (should (equal (car (mbork-tasks-test--run "add" "--blocked-by" "T7" "Title")) 1))
     (should (equal (car (mbork-tasks-test--run "add" "--frobnicate" "Title")) 1))
-    (let ((body (mbork-tasks-test--write-text "Text\n* A headline\n")))
-      (should (equal (car (mbork-tasks-test--run "add" "--body" body "Title")) 1)))
-    (should-not (string-match-p "T1" (mbork-tasks-test--file "BACKLOG.org")))))
+    (dolist (text '("Text\n* A headline\n" "Text\n:END:\n" "Text\n#+PROPERTY: ASSIGNEE_ALL+ x\n"
+                    "Text\n  #+todo: A | B\n"))
+      (let ((body (mbork-tasks-test--write-text text)))
+        (should (equal (car (mbork-tasks-test--run "add" "--body" body "Title")) 1))))
+    ;; A block is fine: its #+ lines have no colon.
+    (let ((body (mbork-tasks-test--write-text "#+begin_src sh\nls\n#+end_src\nDone when: ok.\n")))
+      (mbork-tasks-test--ok "add" "--body" body "Title")
+      (mbork-tasks-test--ok "set" "T1" "title" "Other")
+      (should (equal (mbork-tasks-test--ok "lint") "Lint: clean\n"))
+      ;; A state note gets the same checks as a description.
+      (dolist (note '("why\n:END:" "#+TODO: X | Y" "why\n* Headline"))
+        (should (equal (car (mbork-tasks-test--run "state" "T1" "canceled" note)) 1)))
+      (should (string-match-p "^\\*\\* TODO T1 Other$" (mbork-tasks-test--file "BACKLOG.org"))))
+    (should (equal (car (mbork-tasks-test--run "add" "Two\nlines")) 1))
+    (should-not (string-match-p "T2" (mbork-tasks-test--file "BACKLOG.org")))))
 
 (ert-deftest mbork-tasks-test-add-refuses-on-lint-errors ()
   (mbork-tasks-test--in-dir
@@ -238,7 +252,9 @@
       (should (string-match-p "^\\*\\* TODO T1 New title$" backlog))
       (should-not (string-match-p "^DEADLINE\\|^:ASSIGNEE:" backlog)))
     (dolist (bad '(("T1" "created" "x") ("T1" "assignee" "nobody") ("T1" "effort" "1h")
-                   ("T1" "title") ("T1" "blocked_by" "T9") ("T1" "ITEM" "x")))
+                   ("T1" "title") ("T1" "blocked_by" "T9") ("T1" "ITEM" "x")
+                   ("T1" "title" "a\n** TODO T9 Injected") ("T1" "custom" "a\n:END:")
+                   ("T1" "bad name" "x") ("T1" "a:b" "x")))
       (should (equal (car (apply #'mbork-tasks-test--run "set" bad)) 1)))
     (should-not (string-match-p "error" (mbork-tasks-test--ok "lint")))))
 
