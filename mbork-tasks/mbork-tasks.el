@@ -1232,13 +1232,11 @@ SLOC_ACTUAL gets the size, and SLOC_MEASURED when and at which state it
 was measured.  Return (SIZE . REMARK): the size and a remark for the
 report, or (nil . REASON) when nothing could be measured.
 
-On the way to DONE, a branch merged already keeps a size measured
-before; see `mbork-tasks--diff-size'.  A branch with no commits looks
-merged too, so a task with no size yet, or 0, is measured anyway: its
-work is what is uncommitted."
-  (let* ((measured (string-to-number (or (mbork-tasks--prop task "SLOC_ACTUAL") "0")))
-         (size (mbork-tasks--diff-size (plist-get task :id)
-                                       (and (equal state "DONE") (> measured 0)))))
+On the way to DONE, a branch merged already is not measured, whatever
+the task holds: with HEAD in the base, only what is uncommitted would
+count.  A branch with no commits looks merged too, so work closed while
+still uncommitted is not measured either; see `mbork-tasks--diff-size'."
+  (let ((size (mbork-tasks--diff-size (plist-get task :id) (equal state "DONE"))))
     (if (stringp size)
         (cons nil size)
       (mbork-tasks--at task
@@ -1252,7 +1250,7 @@ Besides the keyword and the log line: STARTED assigns a task to the
 caller when it has no assignee; any open state but TODO promotes a task
 from the backlog, which holds only TODO tasks; IN-REVIEW records
 SLOC_ACTUAL, or says why it cannot; DONE records it again on the
-task's branch, unless that is merged and the task has a size already;
+task's branch, unless that is merged into the base already;
 DONE and CANCELED add a CLOSED line and move the task to CLOSED.org."
   (let ((old (plist-get task :state))
         remarks)

@@ -520,14 +520,23 @@ match at all is an error: the test would check nothing."
     (mbork-tasks-test--git "checkout" "--quiet" "main")
     (should (equal (mbork-tasks-test--ok "state" "T2" "done")
                    "T2: IN-REVIEW -> DONE (moved to CLOSED.org)\n"))
-    ;; A branch with no commits yet is not merged: measured at DONE.
+    ;; Taken to IN-REVIEW off its branch, then closed on it after a
+    ;; merge, with a stray file around: still not measured.
     (mbork-tasks-test--ok "add" "A fourth")
-    (mbork-tasks-test--git "checkout" "--quiet" "-b" "t4")
     (mbork-tasks-test--ok "state" "T4" "started")
     (mbork-tasks-test--ok "state" "T4" "in-review")
-    (with-temp-file "code.txt" (insert "five\nsix\n"))
+    (mbork-tasks-test--git "checkout" "--quiet" "-b" "t4")
+    (with-temp-file "code.txt" (insert "six\n"))
+    (mbork-tasks-test--git "commit" "--quiet" "-a" "-m" "T4")
+    (mbork-tasks-test--git "checkout" "--quiet" "main")
+    (mbork-tasks-test--git "merge" "--quiet" "--ff-only" "t4")
+    (mbork-tasks-test--git "checkout" "--quiet" "t4")
+    (with-temp-file "scratch.txt" (insert "a\n"))
     (should (equal (mbork-tasks-test--ok "state" "T4" "done")
-                   "T4: IN-REVIEW -> DONE (SLOC_ACTUAL 1; moved to CLOSED.org)\n"))))
+                   "T4: IN-REVIEW -> DONE (moved to CLOSED.org)\n"))
+    (delete-file "scratch.txt")
+    (should-not (string-match-p "SLOC_ACTUAL: +1$"
+                                (mbork-tasks-test--private-file "CLOSED.org")))))
 
 (ert-deftest mbork-tasks-test-review-without-git ()
   (mbork-tasks-test--in-repo
