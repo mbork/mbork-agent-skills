@@ -1184,10 +1184,10 @@ CLOCK lines on top too."
                                   "\\[[^]]+\\]\\( \\\\\\\\\\)?$"))
           (let ((new (match-string-no-properties 1))
                 (old (match-string-no-properties 2))
-                (has-note (match-beginning 3))
+                (note-flag (match-beginning 3))
                 lines)
             (forward-line 1)
-            (while (and has-note (looking-at "^  \\(.*\\)$"))
+            (while (and note-flag (looking-at "^  \\(.*\\)$"))
               (push (match-string-no-properties 1) lines)
               (forward-line 1))
             (list new old (and lines (string-join (nreverse lines) "\n")))))))))
@@ -1798,9 +1798,9 @@ under RCS, a deleted file keeps its history."
       (let* ((files (mapcar (lambda (name) (expand-file-name name mbork-tasks--dir))
                             mbork-tasks-file-names))
              (paths (append files (mbork-tasks--notes-files) (mbork-tasks--deleted-notes)))
-             (committed (mbork-tasks--commit paths
-                                             (if (string-empty-p message) "Hand edits" message))))
-        (mbork-tasks--out (if committed "Committed the task files" "Nothing committed"))))))
+             (committed-flag (mbork-tasks--commit
+                              paths (if (string-empty-p message) "Hand edits" message))))
+        (mbork-tasks--out (if committed-flag "Committed the task files" "Nothing committed"))))))
 
 (defconst mbork-tasks-set-fields '("title" "priority" "tags" "scheduled" "deadline")
   "The fields of `mbork-tasks set' besides properties.")
