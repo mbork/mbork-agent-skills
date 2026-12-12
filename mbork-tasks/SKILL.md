@@ -32,11 +32,10 @@ is `<skill-dir>/mbork-tasks`.  Run it from anywhere in the project.
   no headline, no `:PROPERTIES:`/`:LOGBOOK:`/`:END:` line and no
   `#+KEYWORD:` line (some, such as `#+TODO:`, are settings of the
   whole file); blocks (`#+begin_src`) are fine.  The commands refuse
-  the rest.  A
-  task file holding a `#+KEYWORD:` line the template lacks, even in a
-  task's body and even a harmless one such as a block's `#+NAME:`,
-  stops every command, read-only ones too, until the human removes
-  it.
+  the rest.  A task file holding a `#+KEYWORD:` line the template
+  lacks, even in a task's body and even a harmless one such as a
+  block's `#+NAME:`, stops every command, read-only ones too, until
+  the human removes it.
 - **`DONE` and `CANCELED` only when the human says so**, never on
   your own initiative, however finished the work looks: the human
   reviews it first.
