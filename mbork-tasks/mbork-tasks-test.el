@@ -183,10 +183,17 @@ match at all is an error: the test would check nothing."
         (should-not (file-symlink-p lock))
         ;; Gone already, renamed by another command: nothing to do.
         (mbork-tasks--break-stale-lock lock stale)
-        ;; A plain file in its place is no lock: removed, not put back.
+        ;; A plain file or a directory in its place is no lock, but
+        ;; someone's: back in place, untouched.
         (with-temp-file lock (insert "junk\n"))
         (mbork-tasks--break-stale-lock lock stale)
-        (should-not (file-exists-p lock))
+        (should (equal (mbork-tasks--file-string lock) "junk\n"))
+        (delete-file lock)
+        (make-directory lock)
+        (mbork-tasks--break-stale-lock lock stale)
+        (should (file-directory-p lock))
+        (should (equal (car (mbork-tasks-test--run "add" "Three")) 2))
+        (delete-directory lock)
         (should-not (directory-files dir nil "\\.lock\\."))))))
 
 ;;;; Lint

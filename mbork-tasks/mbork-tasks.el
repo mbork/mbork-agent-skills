@@ -322,18 +322,28 @@ them gets the stale lock.  The other gets the new one, and puts it back.
 Should a third command take the lock in that moment, a write can still
 be lost; that needs three commands at once and a stale lock.  Should
 the new lock's owner finish in that moment, its lock comes back after
-it has gone: stale, so the next command breaks it.  Anything at LOCK
-but a symlink is no lock, and is not put back."
+it has gone: stale, so the next command breaks it.
+
+Anything at LOCK but a symlink is no lock but someone's file or
+directory: it goes back untouched, and the lock stays taken, so the
+command stops with exit code 2.  Should a lock have been taken in its
+place meanwhile, it stays at the name of this process."
   (let ((mine (format "%s.%d" lock (emacs-pid))))
     (condition-case nil
         (progn
           (rename-file lock mine t)
           (let ((target (file-symlink-p mine)))
-            (when (and target (not (equal target owner)))
+            (cond
+             ((null target)
               (condition-case nil
-                  (make-symbolic-link target lock)
+                  (rename-file mine lock)
                 (file-already-exists nil)))
-            (delete-file mine)))
+             (t
+              (unless (equal target owner)
+                (condition-case nil
+                    (make-symbolic-link target lock)
+                  (file-already-exists nil)))
+              (delete-file mine)))))
       ;; Another command has renamed it first.
       (file-missing nil))))
 
