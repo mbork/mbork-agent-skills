@@ -868,7 +868,8 @@ compinit, without bashcompinit; completion-test.zsh drives the shell."
 
 (ert-deftest mbork-tasks-test-usage ()
   (mbork-tasks-test--in-dir
-    (dolist (case '(("show" "usage: mbork-tasks show ID")
+    (dolist (case '(("status" "usage: mbork-tasks status\n")
+                    ("show" "usage: mbork-tasks show ID")
                     ("init" "usage: mbork-tasks init [--project NAME] [DIR]")
                     ("completion" "usage: mbork-tasks completion bash|zsh")))
       (let ((result (mbork-tasks-test--run (car case) "1" "2" "3")))
@@ -876,7 +877,10 @@ compinit, without bashcompinit; completion-test.zsh drives the shell."
         (should (string-match-p (regexp-quote (cadr case)) mbork-tasks-test--stderr))))
     (should (equal (car (mbork-tasks-test--run "add")) 1))
     (should (string-match-p (regexp-quote "usage: mbork-tasks add [OPTIONS] TITLE")
-                            mbork-tasks-test--stderr))))
+                            mbork-tasks-test--stderr))
+    ;; A name not in the table is a mistake in the code: a plain error,
+    ;; not a refused command.
+    (should (eq (car (should-error (mbork-tasks--usage-error "nosuch"))) 'error))))
 
 (ert-deftest mbork-tasks-test-constants-match-the-template ()
   (let ((template (mbork-tasks--file-string mbork-tasks-template))

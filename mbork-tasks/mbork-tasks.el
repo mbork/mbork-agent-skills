@@ -101,9 +101,11 @@ the whole file.  The lines of a block (#+begin_src) have no colon.")
 (defvar mbork-tasks-commands)
 
 (defun mbork-tasks--usage-error (name)
-  "Stop the command NAME with exit 1 and its usage, from `mbork-tasks-commands'."
-  (let ((arguments (nth 2 (assoc name mbork-tasks-commands))))
-    (mbork-tasks--fail 1 "usage: mbork-tasks %s" (string-trim (concat name " " arguments)))))
+  "Stop the command NAME with exit 1 and its usage, from `mbork-tasks-commands'.
+A NAME missing there is a mistake in the code, not the user's: an error."
+  (let ((entry (or (assoc name mbork-tasks-commands)
+                   (error "No command %s in mbork-tasks-commands" name))))
+    (mbork-tasks--fail 1 "usage: mbork-tasks %s" (string-trim (concat name " " (nth 2 entry))))))
 
 (defun mbork-tasks--out (format-string &rest args)
   "Print FORMAT-STRING with ARGS and a newline on stdout."
