@@ -101,6 +101,26 @@
     (make-symbolic-link "tester@host.1234" (expand-file-name ".#TODO.org" dir))
     (should (equal (car (mbork-tasks-test--run "lint")) 2))))
 
+(ert-deftest mbork-tasks-test-lock ()
+  (mbork-tasks-test--in-dir
+    (let ((lock (expand-file-name mbork-tasks-lock-name dir))
+          (mbork-tasks-lock-tries 2))
+      ;; Released after a command, also after a failing one.
+      (mbork-tasks-test--ok "add" "One")
+      (should-not (file-symlink-p lock))
+      (should (equal (car (mbork-tasks-test--run "show" "T9")) 1))
+      (should-not (file-symlink-p lock))
+      ;; Held by a live process (this one): refused.
+      (make-symbolic-link (format "other@%s.%d" (system-name) (emacs-pid)) lock)
+      (should (equal (car (mbork-tasks-test--run "add" "Two")) 2))
+      (should (string-match-p "locked by other@" mbork-tasks-test--stderr))
+      (should-not (string-match-p "T2" (mbork-tasks-test--file "BACKLOG.org")))
+      ;; Left by a process that is gone: taken over.
+      (delete-file lock)
+      (make-symbolic-link (format "other@%s.%d" (system-name) 999999999) lock)
+      (mbork-tasks-test--ok "add" "Two")
+      (should-not (file-symlink-p lock)))))
+
 ;;;; Lint
 
 (ert-deftest mbork-tasks-test-lint-finds-errors ()
@@ -636,6 +656,22 @@
       (should (equal (call-process (expand-file-name "mbork-tasks" mbork-tasks-directory)
                                    nil t nil "--version")
                      1)))))
+
+(ert-deftest mbork-tasks-test-cli-concurrent-adds ()
+  (mbork-tasks-test--in-dir
+    (let* ((count 6)
+           (processes
+            (mapcar (lambda (n)
+                      (start-process (format "add-%d" n) nil
+                                     (expand-file-name "mbork-tasks" mbork-tasks-directory)
+                                     "add" (format "Task %d" n)))
+                    (number-sequence 1 count))))
+      (while (seq-some #'process-live-p processes)
+        (accept-process-output nil 0.05))
+      (should (seq-every-p (lambda (process) (eq (process-exit-status process) 0)) processes))
+      (let ((backlog (mbork-tasks-test--file "BACKLOG.org")))
+        (dolist (n (number-sequence 1 count))
+          (should (string-match-p (format "^\\*\\* TODO T%d Task" n) backlog)))))))
 
 (provide 'mbork-tasks-test)
 

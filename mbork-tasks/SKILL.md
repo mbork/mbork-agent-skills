@@ -40,8 +40,10 @@ is `<skill-dir>/mbork-tasks`.  Run it from anywhere in the project.
 - **Exit codes.**  0 is success; 1 is a refused command or lint
   errors -- show them, and do not work around them; 2 means a task
   file has unsaved changes in Emacs: ask the user to save it, then run
-  the command again.  A warning on stderr (the WIP limit, a commit
-  that did not happen) is worth passing on.
+  the command again -- or that another command held the task
+  directory's lock for several seconds: run it again, and if the
+  lock stays, tell the user.  A warning on stderr (the WIP limit, a
+  commit that did not happen) is worth passing on.
 - **Lint errors are the human's to fix** when they come from a hand
   edit or a merge; suggest the command that fixes them (`set`,
   `renumber`), or a hand edit for them to make.

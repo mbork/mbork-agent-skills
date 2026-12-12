@@ -211,22 +211,72 @@ is stale."
     (write-region nil nil mbork-tasks--path nil 'silent))
   (set-buffer-modified-p nil))
 
+;; Two commands at once -- two agents, say -- would each read the files,
+;; change them and write them back, and the second write would lose the
+;; first's change.  So a command holds a lock on the task directory from
+;; before it reads until after it writes: a symbolic link, made
+;; atomically, pointing to USER@HOST.PID, as Emacs's own lock files do.
+
+(defconst mbork-tasks-lock-name ".mbork-tasks.lock"
+  "The lock file in the task directory.")
+
+(defvar mbork-tasks-lock-tries 20
+  "How many times a command tries to take a held lock, a quarter of a
+second apart, before it gives up.")
+
+(defun mbork-tasks--lock-owner ()
+  "What the lock of this process points to: USER@HOST.PID."
+  (format "%s@%s.%d" (user-login-name) (system-name) (emacs-pid)))
+
+(defun mbork-tasks--stale-lock-p (owner)
+  "Non-nil when the lock OWNER is a process of this host that is gone."
+  (and (string-match "@\\(.*\\)\\.\\([0-9]+\\)\\'" owner)
+       (equal (match-string 1 owner) (system-name))
+       (not (process-attributes (string-to-number (match-string 2 owner))))))
+
+(defun mbork-tasks--lock (dir)
+  "Take the lock of the task directory DIR; return its file name.
+Wait while another command holds it, and stop with exit code 2 when it
+does not let go."
+  (let ((lock (expand-file-name mbork-tasks-lock-name dir))
+        (tries mbork-tasks-lock-tries)
+        taken-flag)
+    (while (not taken-flag)
+      (condition-case nil
+          (progn
+            (make-symbolic-link (mbork-tasks--lock-owner) lock)
+            (setq taken-flag t))
+        (file-already-exists
+         (let ((owner (file-symlink-p lock)))
+           (cond ((and owner (mbork-tasks--stale-lock-p owner))
+                  (delete-file lock))
+                 ((<= (setq tries (1- tries)) 0)
+                  (mbork-tasks--fail 2 "%s is locked by %s; %s"
+                                     (abbreviate-file-name dir) (or owner "?")
+                                     "if no command is running, delete the lock"))
+                 (t (sleep-for 0.25)))))))
+    lock))
+
 (defmacro mbork-tasks--with-files (&rest body)
-  "Run BODY with the task files of `default-directory' read into buffers."
+  "Run BODY with the task files of `default-directory' read into buffers.
+The task directory is locked meanwhile; see `mbork-tasks--lock'."
   (declare (indent 0) (debug t))
-  `(let* ((mbork-tasks--dir (mbork-tasks--directory))
-          (mbork-tasks--buffers nil)
-          (mbork-tasks--written nil))
-     (unwind-protect
-         (progn
-           (dolist (name mbork-tasks-file-names)
-             (push (cons name (mbork-tasks--read-file
-                               (expand-file-name name mbork-tasks--dir)))
-                   mbork-tasks--buffers))
-           (setq mbork-tasks--buffers (nreverse mbork-tasks--buffers))
-           ,@body)
-       (dolist (entry mbork-tasks--buffers)
-         (kill-buffer (cdr entry))))))
+  (let ((lock (make-symbol "lock")))
+    `(let* ((mbork-tasks--dir (mbork-tasks--directory))
+            (mbork-tasks--buffers nil)
+            (mbork-tasks--written nil)
+            (,lock (mbork-tasks--lock mbork-tasks--dir)))
+       (unwind-protect
+           (progn
+             (dolist (name mbork-tasks-file-names)
+               (push (cons name (mbork-tasks--read-file
+                                 (expand-file-name name mbork-tasks--dir)))
+                     mbork-tasks--buffers))
+             (setq mbork-tasks--buffers (nreverse mbork-tasks--buffers))
+             ,@body)
+         (dolist (entry mbork-tasks--buffers)
+           (kill-buffer (cdr entry)))
+         (delete-file ,lock)))))
 
 (defun mbork-tasks--buffer (name)
   "The buffer of the task file NAME."
