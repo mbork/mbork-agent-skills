@@ -1151,12 +1151,17 @@ STAMP and AUTHOR are nil when Current was never written."
           (pcase-let ((`(,stamp ,author ,old) (or (mbork-tasks--notes-current)
                                                   (mbork-tasks--fail 1 "%s has no * Current"
                                                                      path))))
-            (when stamp
+            ;; A Current written by hand, with no WRAPPED stamp, is kept
+            ;; too, under a ? for the stamp.
+            (when (or stamp (not (string-blank-p old)))
               (let ((history (or (mbork-tasks--section-bounds "History")
                                  (mbork-tasks--fail 1 "%s has no * History" path))))
                 (goto-char (car history))
                 (forward-line 1)
-                (insert "** " stamp " " (or author "?") "\n" old)
+                ;; * History as the last line, with no newline after it.
+                (unless (bolp)
+                  (insert "\n"))
+                (insert "** " (or stamp "?") " " (or author "?") "\n" old)
                 (unless (bolp)
                   (insert "\n")))))
           (let ((current (mbork-tasks--section-bounds "Current")))

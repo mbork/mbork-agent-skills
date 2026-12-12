@@ -542,6 +542,23 @@
     (should (equal (car (mbork-tasks-test--run "wrap" "T1" (mbork-tasks-test--write-text ""))) 1))
     (should-not (string-match-p "error" (mbork-tasks-test--ok "lint")))))
 
+(ert-deftest mbork-tasks-test-wrap-keeps-hand-written-current ()
+  (mbork-tasks-test--in-dir
+    (mbork-tasks-test--ok "add" "A task")
+    (make-directory "notes")
+    ;; Written by hand: no WRAPPED stamp, and * History as the last line,
+    ;; with no newline after it.
+    (with-temp-file "notes/T1.org"
+      (insert "#+TITLE: T1 A task\n* Current\nBy hand.\n* History"))
+    (mbork-tasks-test--ok "wrap" "T1" (mbork-tasks-test--write-text "Next: ship.\n"))
+    (should (equal (mbork-tasks-test--file "notes/T1.org")
+                   (concat "#+TITLE: T1 A task\n"
+                           "* Current\n:PROPERTIES:\n"
+                           ":WRAPPED:  [2026-12-11 Fri 10:30]\n:WRAPPED_BY: tester\n"
+                           ":END:\nNext: ship.\n"
+                           "* History\n"
+                           "** ? ?\nBy hand.\n")))))
+
 (ert-deftest mbork-tasks-test-resume-last-wrapped ()
   (mbork-tasks-test--in-dir
     (mbork-tasks-test--ok "add" "One")
