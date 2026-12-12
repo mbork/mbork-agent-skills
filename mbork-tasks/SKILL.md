@@ -112,7 +112,7 @@ to the backlog, resetting it to `TODO` with a logged note.
 | `lint` | check everything; exit 1 on errors |
 | `commit [MESSAGE]` | commit hand edits, once the lint passes |
 | `renumber ID [NEW-ID]` | fix an ID two people both used |
-| `completion bash` | the shell completion script |
+| `completion bash\|zsh` | the shell completion script |
 
 `add` options: `--todo` (straight to `TODO.org`), `--priority A|B|C`,
 `--assignee HANDLE`, `--effort H:MM`, `--sloc N`, `--blocked-by "T3

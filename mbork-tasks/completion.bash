@@ -108,7 +108,7 @@ _mbork_tasks() {
 			fi
 			;;
 		completion)
-			_mbork_tasks_reply -W 'bash' -- "$cur"
+			_mbork_tasks_reply -W '{{SHELLS}}' -- "$cur"
 			;;
 	esac
 }

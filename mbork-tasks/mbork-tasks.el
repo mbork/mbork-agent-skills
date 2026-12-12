@@ -1805,6 +1805,12 @@ under RCS, a deleted file keeps its history."
 (defconst mbork-tasks-set-fields '("title" "priority" "tags" "scheduled" "deadline")
   "The fields of `mbork-tasks set' besides properties.")
 
+(defconst mbork-tasks-completion-shells '("bash" "zsh")
+  "The shells `mbork-tasks completion' writes a script for.")
+
+(defconst mbork-tasks-help-described "help:print the list of commands"
+  "The help command, as zsh's completion describes it.")
+
 ;; Defined with the CLI, below.
 (defvar mbork-tasks-commands)
 
@@ -1812,20 +1818,37 @@ under RCS, a deleted file keeps its history."
   "The lists the completion script completes from: (PLACEHOLDER . WORDS).
 They come from the constants the commands use, so that the script never
 falls out of step with them."
-  (list (cons "{{COMMANDS}}" (append (mapcar #'car mbork-tasks-commands) '("help")))
-        (cons "{{INIT_OPTIONS}}" mbork-tasks-init-options)
-        (cons "{{ADD_OPTIONS}}" (append mbork-tasks-add-flags mbork-tasks-add-options))
-        (cons "{{SET_FIELDS}}" (append mbork-tasks-set-fields mbork-tasks-known-properties))
-        (cons "{{STATES}}" (mapcar #'car mbork-tasks-transitions))))
+  (let ((described (mapcar (lambda (command) (concat (nth 0 command) ":" (nth 3 command)))
+                           mbork-tasks-commands)))
+    (list (cons "{{COMMANDS}}" (append (mapcar #'car mbork-tasks-commands) '("help")))
+          (cons "{{COMMANDS_DESCRIBED}}" (append described (list mbork-tasks-help-described)))
+          (cons "{{INIT_OPTIONS}}" mbork-tasks-init-options)
+          (cons "{{ADD_OPTIONS}}" (append mbork-tasks-add-flags mbork-tasks-add-options))
+          (cons "{{ADD_FLAGS}}" mbork-tasks-add-flags)
+          (cons "{{ADD_VALUED}}" mbork-tasks-add-options)
+          (cons "{{SET_FIELDS}}" (append mbork-tasks-set-fields mbork-tasks-known-properties))
+          (cons "{{STATES}}" (mapcar #'car mbork-tasks-transitions))
+          (cons "{{SHELLS}}" mbork-tasks-completion-shells))))
+
+(defun mbork-tasks--zsh-quote (word)
+  "WORD in single quotes, for zsh."
+  (concat "'" (string-replace "'" "'\\''" word) "'"))
 
 (defun mbork-tasks-cmd-completion (args)
-  "Print the shell completion script, its lists filled in from the code."
-  (unless (equal args '("bash"))
-    (mbork-tasks--fail 1 "usage: mbork-tasks completion bash"))
-  (let ((script (mbork-tasks--file-string (expand-file-name "completion.bash"
-                                                            mbork-tasks-directory))))
+  "Print the shell completion script, its lists filled in from the code.
+In the bash script, the placeholders sit inside quotes already and the
+words hold no special characters, so they go in as they are; in the
+zsh one, they are array elements, and each word is quoted."
+  (unless (and (= (length args) 1) (member (car args) mbork-tasks-completion-shells))
+    (mbork-tasks--fail 1 "usage: mbork-tasks completion %s"
+                       (string-join mbork-tasks-completion-shells "|")))
+  (let* ((shell (car args))
+         (quote-flag (equal shell "zsh"))
+         (path (expand-file-name (concat "completion." shell) mbork-tasks-directory))
+         (script (mbork-tasks--file-string path)))
     (dolist (entry (mbork-tasks--completion-lists))
-      (setq script (string-replace (car entry) (string-join (cdr entry) " ") script)))
+      (let ((words (if quote-flag (mapcar #'mbork-tasks--zsh-quote (cdr entry)) (cdr entry))))
+        (setq script (string-replace (car entry) (string-join words " ") script))))
     (princ script)))
 
 ;;;; The CLI
@@ -1852,7 +1875,7 @@ falls out of step with them."
     ("commit" mbork-tasks-cmd-commit "[MESSAGE]" "lint, then commit hand edits")
     ("renumber" mbork-tasks-cmd-renumber "ID [NEW-ID]"
      "give a task (of a duplicate: the newer) a new ID")
-    ("completion" mbork-tasks-cmd-completion "bash" "print the shell completion script"))
+    ("completion" mbork-tasks-cmd-completion "bash|zsh" "print the shell completion script"))
   "The commands: (NAME FUNCTION ARGUMENTS SUMMARY).")
 
 (defun mbork-tasks--usage ()

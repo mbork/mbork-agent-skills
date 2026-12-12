@@ -785,6 +785,38 @@ The script is the one `mbork-tasks completion bash' prints."
       (should-not (string-match-p "{{" script)))
     (should (equal (car (mbork-tasks-test--run "completion" "fish")) 1))))
 
+(defun mbork-tasks-test--zsh-complete (line)
+  "The completions an interactive zsh offers at the end of LINE, sorted.
+The script is the one `mbork-tasks completion zsh' prints, loaded after
+compinit, without bashcompinit; completion-test.zsh drives the shell."
+  (let ((script (mbork-tasks-test--write-text (mbork-tasks-test--ok "completion" "zsh"))))
+    (sort (delete-dups
+           (split-string
+            (mbork-tasks-test--output
+             "timeout" "20" "zsh" "-f"
+             (expand-file-name "completion-test.zsh" mbork-tasks-directory)
+             script line)
+            "\n" t)))))
+
+(ert-deftest mbork-tasks-test-zsh-completion ()
+  (skip-unless (and (executable-find "zsh") (executable-find "timeout")
+                    (eq 0 (call-process "zsh" nil nil nil "-f" "-c" "zmodload zsh/zpty"))))
+  (mbork-tasks-test--in-dir
+    (mbork-tasks-test--ok "add" "One")
+    (mbork-tasks-test--ok "add" "--priority" "A" "Two")
+    (let ((script (mbork-tasks-test--ok "completion" "zsh")))
+      (should (string-match-p "compdef _mbork_tasks mbork-tasks" script))
+      (should-not (string-match-p "{{" script))
+      (should-not (string-match-p "bashcompinit" script)))
+    (should (equal (mbork-tasks-test--zsh-complete "mbork-tasks st") '("state" "status")))
+    (should (equal (mbork-tasks-test--zsh-complete "mbork-tasks add --t") '("--tags" "--todo")))
+    (should (equal (mbork-tasks-test--zsh-complete "mbork-tasks show ") '("T1" "T2")))
+    (should (equal (mbork-tasks-test--zsh-complete "mbork-tasks add --blocked-by ")
+                   '("T1" "T2")))
+    (should (equal (mbork-tasks-test--zsh-complete "mbork-tasks state T1 IN") '("IN-REVIEW")))
+    (should (equal (mbork-tasks-test--zsh-complete "mbork-tasks set T1 SL")
+                   '("SLOC" "SLOC_ACTUAL")))))
+
 ;;;; The CLI
 
 (ert-deftest mbork-tasks-test-cli-wrapper ()
