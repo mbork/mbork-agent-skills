@@ -240,10 +240,9 @@ the lines not allowed are reported at once, as lint errors are."
                                         "#+%s: is not one of a task file's keywords" keyword)
                   findings))))
       (when findings
-        (dolist (finding (nreverse findings))
-          (mbork-tasks--err "%s" (mbork-tasks--format-finding finding)))
-        (mbork-tasks--fail 1 "%s holds keyword lines not allowed (above); remove them"
-                           (file-relative-name path))))))
+        (mbork-tasks--fail-findings (nreverse findings)
+                                    "%s holds keyword lines not allowed (above); remove them"
+                                    (file-relative-name path))))))
 
 (defun mbork-tasks--read-file (path)
   "A new Org buffer holding the contents of PATH.
@@ -782,6 +781,14 @@ Org reads as settings of the whole file."
             (file-relative-name (expand-file-name file mbork-tasks--dir))
             line severity message)))
 
+(defun mbork-tasks--fail-findings (findings format-string &rest args)
+  "Print FINDINGS on stderr, one per line, then fail with exit code 1.
+The failure message is FORMAT-STRING formatted with ARGS; it points
+to the findings above."
+  (dolist (finding findings)
+    (mbork-tasks--err "%s" (mbork-tasks--format-finding finding)))
+  (apply #'mbork-tasks--fail 1 format-string args))
+
 (defun mbork-tasks--errors (findings)
   "The errors among FINDINGS."
   (seq-filter (lambda (finding) (eq (nth 2 finding) 'error)) findings))
@@ -795,9 +802,8 @@ do not count."
                               (and ignored (string-match-p ignored (nth 3 finding))))
                             (mbork-tasks--errors (mbork-tasks--lint)))))
     (when errors
-      (dolist (finding errors)
-        (mbork-tasks--err "%s" (mbork-tasks--format-finding finding)))
-      (mbork-tasks--fail 1 "the task files have lint errors (above); fix them first"))))
+      (mbork-tasks--fail-findings errors
+                                  "the task files have lint errors (above); fix them first"))))
 
 ;;;; Arguments
 
