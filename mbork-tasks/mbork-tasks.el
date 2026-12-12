@@ -327,8 +327,8 @@ The tries are a quarter of a second apart.")
   "Remove LOCK, left by OWNER, a process that is gone.
 Two commands can find the same stale lock, and the slower one would
 delete the lock the faster one has just taken.  So the lock is first
-renamed to a fresh name of this process's own, which is atomic: only
-one of them gets the stale lock.  The other gets the new one, and puts it back.
+renamed to a fresh, random name, which is atomic: only one of them
+gets the stale lock.  The other gets the new one, and puts it back.
 Should a third command take the lock in that moment, a write can still
 be lost; that needs three commands at once and a stale lock.  Should
 the new lock's owner finish in that moment, its lock comes back after
@@ -337,8 +337,8 @@ it has gone: stale, so the next command breaks it.
 Anything at LOCK but a symlink is no lock but someone's file or
 directory: it goes back untouched, and the lock stays taken, so the
 command stops with exit code 2.  Should a lock have been taken in its
-place meanwhile, it stays at the fresh name, which nothing overwrites:
-the name is new each time, and the rename refuses an existing one."
+place meanwhile, it stays at the fresh name.  The rename never
+overwrites a file already at that name; the lock then stays as it is."
   (let ((mine (make-temp-name (concat lock "."))))
     (condition-case nil
         (progn
