@@ -247,7 +247,14 @@ match at all is an error: the test would check nothing."
         (should (string-match-p
                  (format "BACKLOG.org:[0-9]+: error: #\\+%s: is not one of a task file's keywords"
                          keyword)
-                 mbork-tasks-test--stderr))))))
+                 mbork-tasks-test--stderr)))))
+  ;; In a task's body too, even a harmless keyword.
+  (mbork-tasks-test--in-dir
+    (mbork-tasks-test--ok "add" "One")
+    (mbork-tasks-test--edit-file "BACKLOG.org" "^\\* Config" "#+NAME: a-block\n* Config")
+    (should (equal (car (mbork-tasks-test--run "status")) 1))
+    (should (string-match-p "BACKLOG.org:[0-9]+: error: #\\+NAME: is not one"
+                            mbork-tasks-test--stderr))))
 
 (ert-deftest mbork-tasks-test-lint-keyword-on-section ()
   (mbork-tasks-test--in-dir
