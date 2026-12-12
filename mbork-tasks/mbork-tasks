@@ -1,0 +1,8 @@
+#!/bin/bash
+# * mbork-tasks: the CLI, a batch Emacs running mbork-tasks.el
+# The arguments come after "--": Emacs scans its whole command line for a
+# few options (--version, --help), but nothing after "--", which
+# `mbork-tasks-cli' then drops.
+set -eu
+dir=$(dirname -- "$(readlink -f -- "$0")")
+exec emacs -Q --batch -l "$dir/mbork-tasks.el" -f mbork-tasks-cli -- "$@"
