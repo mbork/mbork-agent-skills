@@ -243,7 +243,7 @@ match at all is an error: the test would check nothing."
       ;; Every line not allowed, in one go.
       (dolist (keyword '("SETUPFILE" "INCLUDE"))
         (should (string-match-p
-                 (format "BACKLOG.org:[0-9]+: error: #\\+%s: is not a setting of a task file"
+                 (format "BACKLOG.org:[0-9]+: error: #\\+%s: is not one of a task file's keywords"
                          keyword)
                  mbork-tasks-test--stderr))))))
 

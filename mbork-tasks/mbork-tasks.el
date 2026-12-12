@@ -217,15 +217,16 @@ is stale."
                        (file-relative-name file) "save it first")))
 
 (defconst mbork-tasks-file-keywords '("TITLE" "STARTUP" "TODO" "PRIORITIES" "PROPERTY" "COLUMNS")
-  "The settings a task file may hold: the template's.
-Any other stops every command, read-only ones too, before Org reads the
-file, as Org follows #+SETUPFILE: when it sets up the buffer, reading
-another file or fetching a URL.  That holds anywhere in the file, task
-bodies included, since Org reads such a line wherever it is: a
-#+NAME: or #+RESULTS: added to a body by hand stops the commands too.")
+  "The #+KEYWORD: lines a task file may hold: the template's.
+An allowlist, the simplest rule that is safe: Org follows a
+#+SETUPFILE: when it sets up the buffer, reading another file or
+fetching a URL, so every keyword the template lacks stops every
+command, read-only ones too, before Org reads the file.  Anywhere in
+the file, task bodies included, and harmless keywords too, such as a
+block's #+NAME: or the #+RESULTS: that Babel writes.")
 
 (defun mbork-tasks--check-settings (path)
-  "Stop unless the current buffer, PATH's text, holds only allowed settings.
+  "Stop unless the current buffer, PATH's text, holds only allowed keywords.
 See `mbork-tasks-file-keywords'.  The text is not in Org mode yet.  All
 the lines not allowed are reported at once, as lint errors are."
   (save-excursion
@@ -236,17 +237,17 @@ the lines not allowed are reported at once, as lint errors are."
         (let ((keyword (upcase (match-string 1))))
           (unless (member keyword mbork-tasks-file-keywords)
             (push (mbork-tasks--finding path (line-number-at-pos) 'error
-                                        "#+%s: is not a setting of a task file" keyword)
+                                        "#+%s: is not one of a task file's keywords" keyword)
                   findings))))
       (when findings
         (dolist (finding (nreverse findings))
           (mbork-tasks--err "%s" (mbork-tasks--format-finding finding)))
-        (mbork-tasks--fail 1 "%s holds settings not allowed (above); remove them"
+        (mbork-tasks--fail 1 "%s holds keyword lines not allowed (above); remove them"
                            (file-relative-name path))))))
 
 (defun mbork-tasks--read-file (path)
   "A new Org buffer holding the contents of PATH.
-Stop, leaving no buffer behind, when PATH holds a setting not allowed;
+Stop, leaving no buffer behind, when PATH holds a keyword not allowed;
 see `mbork-tasks--check-settings'."
   (mbork-tasks--check-unlocked path)
   (let ((buffer (generate-new-buffer
