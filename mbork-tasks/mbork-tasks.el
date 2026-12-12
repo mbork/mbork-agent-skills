@@ -590,6 +590,29 @@ Org reads as settings of the whole file."
                  findings))))
       (seq-sort-by #'cadr #'< findings))))
 
+(defconst mbork-tasks-file-keywords '("TITLE" "STARTUP" "TODO" "PRIORITIES" "PROPERTY" "COLUMNS")
+  "The settings a task file may hold, outside * Tasks: the template's.
+Any other is refused, as #+SETUPFILE: or #+INCLUDE: would have every
+command read another file, or fetch a URL.")
+
+(defun mbork-tasks--lint-settings (file)
+  "Findings about #+KEYWORD: lines outside FILE's * Tasks not allowed there.
+See `mbork-tasks-file-keywords'; * Tasks has its own check."
+  (with-current-buffer (mbork-tasks--buffer file)
+    (let ((tasks (mbork-tasks--section-bounds "Tasks"))
+          (case-fold-search t)
+          findings)
+      (org-with-wide-buffer
+       (goto-char (point-min))
+       (while (re-search-forward "^[ \t]*#\\+\\([[:alnum:]_-]+\\):" nil t)
+         (let ((keyword (upcase (match-string 1))))
+           (unless (or (member keyword mbork-tasks-file-keywords)
+                       (and tasks (<= (car tasks) (point) (cdr tasks))))
+             (push (mbork-tasks--finding file (line-number-at-pos) 'error
+                                         "#+%s: is not a setting of a task file" keyword)
+                   findings)))))
+      (nreverse findings))))
+
 (defun mbork-tasks--lint-task (task team ids)
   "Findings about TASK, given the TEAM's handles and all task IDS."
   (let* ((file (plist-get task :file))
@@ -669,7 +692,8 @@ Org reads as settings of the whole file."
     (dolist (file mbork-tasks-file-names)
       (setq findings (append findings
                              (mbork-tasks--lint-structure file)
-                             (mbork-tasks--lint-tasks-section file))))
+                             (mbork-tasks--lint-tasks-section file)
+                             (mbork-tasks--lint-settings file))))
     (unless team
       (push (mbork-tasks--finding "TODO.org" 1 'error "ASSIGNEE_ALL lists nobody") findings))
     (dolist (task tasks)
@@ -765,6 +789,28 @@ See `mbork-tasks--check-text' for what it must not hold."
   "Stop when VALUE, for WHAT, spans more than one line."
   (when (string-match-p "\n" value)
     (mbork-tasks--fail 1 "%s must be one line" what)))
+
+(defconst mbork-tasks-trailing-tags-re
+  "\\(?:\\`\\|[ \t]\\)\\(?::[[:alnum:]_@#%]+\\)+:[ \t]*\\'"
+  "The end of a headline that Org reads as its tags.")
+
+(defun mbork-tasks--check-title (title)
+  "Stop unless TITLE is one line and ends in nothing Org reads as tags."
+  (mbork-tasks--check-one-line title "the title")
+  (when (string-match-p mbork-tasks-trailing-tags-re title)
+    (mbork-tasks--fail 1 "the title ends in what Org reads as tags; use --tags or set ID tags")))
+
+(defun mbork-tasks--check-date (value what)
+  "VALUE, a date YYYY-MM-DD for WHAT, as a time; stop unless it is one.
+Org's parser guesses at anything else, and rolls an impossible date
+like 2026-02-30 over into the next month: the date must format back to
+VALUE."
+  (unless (string-match-p "\\`[0-9]\\{4\\}-[0-9][0-9]-[0-9][0-9]\\'" value)
+    (mbork-tasks--fail 1 "%s needs a date, YYYY-MM-DD, not %s" what value))
+  (let ((time (org-read-date nil t value)))
+    (unless (equal (format-time-string "%Y-%m-%d" time) value)
+      (mbork-tasks--fail 1 "%s: no such date" value))
+    time))
 
 (defconst mbork-tasks-priorities '("A" "B" "C")
   "The priorities, highest first, as the template's #+PRIORITIES has them.")
@@ -1393,6 +1439,7 @@ Either may be nil; see `mbork-tasks-cmd-init'."
           (project (or project-option
                        (file-name-nondirectory
                         (directory-file-name (or (mbork-tasks--repo-root dir) dir))))))
+      (mbork-tasks--check-one-line project "the project name")
       (dolist (name mbork-tasks-file-names)
         (let ((text template))
           ;; The project last, so that nothing in its name is taken for a
@@ -1445,7 +1492,7 @@ Either may be nil; see `mbork-tasks-cmd-init'."
                (title (string-trim (string-join words " "))))
     (when (string-empty-p title)
       (mbork-tasks--fail 1 "no title; usage: mbork-tasks add [OPTIONS] TITLE"))
-    (mbork-tasks--check-one-line title "the title")
+    (mbork-tasks--check-title title)
     (mbork-tasks--with-files
       (mbork-tasks--require-clean)
       (let* ((file (if (assoc "--todo" options) "TODO.org" "BACKLOG.org"))
@@ -1528,6 +1575,7 @@ An empty or missing value removes it."
           ("title"
            (when empty-flag
              (mbork-tasks--fail 1 "a task needs a title"))
+           (mbork-tasks--check-title value)
            (mbork-tasks--rewrite-headline task :title value))
           ("priority"
            (mbork-tasks--rewrite-headline
@@ -1541,9 +1589,7 @@ An empty or missing value removes it."
              (mbork-tasks--at task
                (if empty-flag
                    (org-add-planning-info nil nil what)
-                 (unless (string-match-p "\\`[0-9]\\{4\\}-[0-9][0-9]-[0-9][0-9]" value)
-                   (mbork-tasks--fail 1 "%s needs a date, YYYY-MM-DD" kind))
-                 (org-add-planning-info what (org-read-date nil t value))))))
+                 (org-add-planning-info what (mbork-tasks--check-date value kind))))))
           (_
            (let ((property (mbork-tasks--property-name field)))
              (if empty-flag

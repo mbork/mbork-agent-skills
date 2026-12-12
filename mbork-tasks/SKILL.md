@@ -128,7 +128,8 @@ separate task repository needs to override.
 - **"What's the status?"** -- `status`.
 - **"What next?"** -- `next`; it is deterministic, so do not second-
   guess its order.  Offer to start the first task.
-- **"Add a task ..."** -- a title of at most 40 characters; a
+- **"Add a task ..."** -- a title of at most 40 characters, not
+  ending in `:word:` (Org would read it as a tag: use `--tags`); a
   description in a file, with the why, the what, and `Done when:`;
   `--effort` and `--sloc` when you can estimate them; `--todo` only
   when the user wants it done soon.

@@ -102,7 +102,10 @@
 
 (ert-deftest mbork-tasks-test-init-refuses-existing-files ()
   (mbork-tasks-test--in-dir
-    (should (equal (car (mbork-tasks-test--run "init" dir)) 1))))
+    (should (equal (car (mbork-tasks-test--run "init" dir)) 1))
+    ;; Nor does a project name taken from a directory span two lines.
+    (should (equal (car (mbork-tasks-test--run "init" "bad\nname")) 1))
+    (should-not (file-exists-p (expand-file-name "bad\nname/TODO.org" dir)))))
 
 (ert-deftest mbork-tasks-test-private-directory ()
   (let* ((root (file-name-as-directory (make-temp-file "mbork-tasks-repo" t)))
@@ -175,6 +178,20 @@
         (re-search-forward "WIP_K 3")
         (replace-match "WIP_K 4")))
     (should (string-match-p "Config differs" (cadr (mbork-tasks-test--run "lint"))))))
+
+(ert-deftest mbork-tasks-test-lint-settings ()
+  (mbork-tasks-test--in-dir
+    (dolist (name mbork-tasks-file-names)
+      (let ((path (expand-file-name name dir)))
+        (with-temp-file path
+          (insert-file-contents path)
+          (goto-char (point-max))
+          (insert "#+SETUPFILE: elsewhere.org\n"))))
+    (let ((result (mbork-tasks-test--run "lint")))
+      (should (equal (car result) 1))
+      (should (string-match-p "#\\+SETUPFILE: is not a setting of a task file"
+                              (cadr result)))
+      (should-not (string-match-p "TITLE\\|STARTUP\\|PROPERTY" (cadr result))))))
 
 (ert-deftest mbork-tasks-test-lint-keyword-on-section ()
   (mbork-tasks-test--in-dir
@@ -294,9 +311,11 @@
     (mbork-tasks-test--ok "set" "T1" "sloc" "40")
     (mbork-tasks-test--ok "set" "T1" "blocked_by" "t2")
     (mbork-tasks-test--ok "set" "T1" "deadline" "2026-12-20")
+    (mbork-tasks-test--ok "set" "T2" "scheduled" "2026-12-14")
     (let ((backlog (mbork-tasks-test--file "BACKLOG.org")))
       (should (string-match-p "^\\*\\* TODO \\[#C\\] T1 New title +:ui:$" backlog))
       (should (string-match-p "^DEADLINE: <2026-12-20 Sun>$" backlog))
+      (should (string-match-p "^SCHEDULED: <2026-12-14 Mon>$" backlog))
       (should (string-match-p "^:ASSIGNEE: +tester$" backlog))
       (should (string-match-p "^:SLOC: +40$" backlog))
       (should (string-match-p "^:BLOCKED_BY: +T2$" backlog)))
@@ -310,8 +329,18 @@
     (dolist (bad '(("T1" "created" "x") ("T1" "assignee" "nobody") ("T1" "effort" "1h")
                    ("T1" "title") ("T1" "blocked_by" "T9") ("T1" "ITEM" "x")
                    ("T1" "title" "a\n** TODO T9 Injected") ("T1" "custom" "a\n:END:")
-                   ("T1" "bad name" "x") ("T1" "a:b" "x")))
+                   ("T1" "bad name" "x") ("T1" "a:b" "x")
+                   ("T1" "title" "Ends in :db:") ("T1" "title" ":a:b:")
+                   ("T1" "deadline" "2026-12-20junk") ("T1" "deadline" "2026-02-30")
+                   ("T1" "scheduled" "tomorrow")))
       (should (equal (car (apply #'mbork-tasks-test--run "set" bad)) 1)))
+    (should (equal (car (mbork-tasks-test--run "add" "Ends in :db:")) 1))
+    ;; A colon inside the title is no tag.
+    (mbork-tasks-test--ok "set" "T1" "title" "Fix the :db: layer")
+    (should (string-match-p "^\\*\\* TODO T1 Fix the :db: layer$"
+                            (mbork-tasks-test--file "BACKLOG.org")))
+    (should-not (string-match-p "DEADLINE: <2026-03"
+                                (mbork-tasks-test--file "BACKLOG.org")))
     (should-not (string-match-p "error" (mbork-tasks-test--ok "lint")))))
 
 ;;;; States and moves
