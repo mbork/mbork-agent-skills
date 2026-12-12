@@ -40,34 +40,60 @@
       (ert-fail (list args (car result) (cadr result) mbork-tasks-test--stderr)))
     (cadr result)))
 
-(defmacro mbork-tasks-test--in-dir (&rest body)
-  "Run BODY in a fresh task directory, as user tester, at a fixed time."
-  (declare (indent 0) (debug t))
-  `(let* ((dir (file-name-as-directory (make-temp-file "mbork-tasks-test" t)))
-          (default-directory dir)
-          (process-environment (cons "MBORK_TASKS_USER" process-environment)))
+(defconst mbork-tasks-test--git-env
+  '("GIT_AUTHOR_NAME=t" "GIT_AUTHOR_EMAIL=t@t" "GIT_COMMITTER_NAME=t" "GIT_COMMITTER_EMAIL=t@t"
+    "GIT_CONFIG_GLOBAL=/dev/null")
+  "A Git identity for the tests, and no global configuration.")
+
+(defmacro mbork-tasks-test--in-temp-dir (dir prefix &rest body)
+  "Run BODY in a fresh directory, its name in DIR, starting with PREFIX.
+BODY runs as user tester, with MBORK_TASKS_USER unset, at a fixed time,
+with a Git identity and no global Git configuration; the directory is
+deleted afterwards."
+  (declare (indent 2) (debug t))
+  `(let* ((,dir (file-name-as-directory (make-temp-file ,prefix t)))
+          (default-directory ,dir)
+          (process-environment (append mbork-tasks-test--git-env '("MBORK_TASKS_USER")
+                                       process-environment)))
      (unwind-protect
          (cl-letf (((symbol-function 'user-login-name) (lambda (&rest _) "tester"))
                    ((symbol-function 'mbork-tasks--now)
                     (lambda () (encode-time '(0 30 10 11 12 2026 nil -1 nil)))))
-           (mbork-tasks-test--ok "init" dir)
            ,@body)
-       (delete-directory dir t))))
+       (delete-directory ,dir t))))
+
+(defmacro mbork-tasks-test--in-dir (&rest body)
+  "Run BODY in a fresh task directory, `dir', as `--in-temp-dir' says."
+  (declare (indent 0) (debug t))
+  `(mbork-tasks-test--in-temp-dir dir "mbork-tasks-test"
+     (mbork-tasks-test--ok "init" dir)
+     ,@body))
+
+(defmacro mbork-tasks-test--in-repo (&rest body)
+  "Run BODY in a fresh directory, `root', as `--in-temp-dir' says.
+BODY makes the repository: a real one, or just a .git directory."
+  (declare (indent 0) (debug t))
+  `(mbork-tasks-test--in-temp-dir root "mbork-tasks-repo"
+     ,@body))
 
 (defun mbork-tasks-test--file (name)
   "The contents of the task file NAME."
-  (with-temp-buffer
-    (insert-file-contents (expand-file-name name default-directory))
-    (buffer-string)))
+  (mbork-tasks--file-string (expand-file-name name default-directory)))
+
+(defun mbork-tasks-test--edit-file (name regexp replacement)
+  "Replace every match of REGEXP in the file NAME by REPLACEMENT, literally.
+An empty match, such as \"\\\\'\" for the end, is replaced once."
+  (let ((path (expand-file-name name default-directory))
+        (done-flag nil))
+    (with-temp-file path
+      (insert-file-contents path)
+      (while (and (not done-flag) (re-search-forward regexp nil t))
+        (setq done-flag (= (match-beginning 0) (match-end 0)))
+        (replace-match replacement t t)))))
 
 (defun mbork-tasks-test--insert-tasks (name text)
   "Insert TEXT right after the * Tasks headline of the task file NAME."
-  (let ((path (expand-file-name name default-directory)))
-    (with-temp-file path
-      (insert-file-contents path)
-      (goto-char (point-min))
-      (re-search-forward "^\\* Tasks\n")
-      (insert text))))
+  (mbork-tasks-test--edit-file name "^\\* Tasks\n" (concat "* Tasks\n" text)))
 
 ;;;; Init and the task directory
 
@@ -82,23 +108,19 @@
     (should (equal (mbork-tasks-test--ok "lint") "Lint: clean\n"))))
 
 (ert-deftest mbork-tasks-test-init-project ()
-  (let* ((root (file-name-as-directory (make-temp-file "mbork-tasks-test-project" t)))
-         (default-directory root))
-    (unwind-protect
-        (progn
-          (make-directory (expand-file-name ".git" root))
-          (mbork-tasks-test--ok "init" "tasks")
-          (should (string-prefix-p
-                   (format "#+TITLE: Tasks at hand for project %s\n"
-                           (file-name-nondirectory (directory-file-name root)))
-                   (mbork-tasks-test--file "tasks/TODO.org")))
-          (mbork-tasks-test--ok "init" "--project" "acme" "other")
-          (should (string-prefix-p "#+TITLE: Closed tasks for project acme\n"
-                                   (mbork-tasks-test--file "other/CLOSED.org")))
-          (should (equal (car (mbork-tasks-test--run "init" "--project" " " "third")) 1))
-          (should (equal (car (mbork-tasks-test--run "init" "a" "b")) 1))
-          (should-not (file-exists-p (expand-file-name "third" root))))
-      (delete-directory root t))))
+  (mbork-tasks-test--in-repo
+    (make-directory (expand-file-name ".git" root))
+    (mbork-tasks-test--ok "init" "tasks")
+    (should (string-prefix-p
+             (format "#+TITLE: Tasks at hand for project %s\n"
+                     (file-name-nondirectory (directory-file-name root)))
+             (mbork-tasks-test--file "tasks/TODO.org")))
+    (mbork-tasks-test--ok "init" "--project" "acme" "other")
+    (should (string-prefix-p "#+TITLE: Closed tasks for project acme\n"
+                             (mbork-tasks-test--file "other/CLOSED.org")))
+    (should (equal (car (mbork-tasks-test--run "init" "--project" " " "third")) 1))
+    (should (equal (car (mbork-tasks-test--run "init" "a" "b")) 1))
+    (should-not (file-exists-p (expand-file-name "third" root)))))
 
 (ert-deftest mbork-tasks-test-init-refuses-existing-files ()
   (mbork-tasks-test--in-dir
@@ -108,19 +130,16 @@
     (should-not (file-exists-p (expand-file-name "bad\nname/TODO.org" dir)))))
 
 (ert-deftest mbork-tasks-test-private-directory ()
-  (let* ((root (file-name-as-directory (make-temp-file "mbork-tasks-repo" t)))
-         (default-directory root))
-    (unwind-protect
-        (cl-letf (((symbol-function 'user-login-name) (lambda (&rest _) "janek")))
-          (make-directory (expand-file-name ".git" root))
-          (should (equal (car (mbork-tasks-test--run "lint")) 1))
-          (mbork-tasks-test--ok "init")
-          (should (file-exists-p (expand-file-name "janek.local/tasks/TODO.org" root)))
-          (should (equal (mbork-tasks-test--ok "lint") "Lint: clean\n"))
-          (make-directory (expand-file-name "other.local" root))
-          (should (equal (car (mbork-tasks-test--run "lint")) 1))
-          (should (string-match-p "several private" mbork-tasks-test--stderr)))
-      (delete-directory root t))))
+  (mbork-tasks-test--in-repo
+    (cl-letf (((symbol-function 'user-login-name) (lambda (&rest _) "janek")))
+      (make-directory (expand-file-name ".git" root))
+      (should (equal (car (mbork-tasks-test--run "lint")) 1))
+      (mbork-tasks-test--ok "init")
+      (should (file-exists-p (expand-file-name "janek.local/tasks/TODO.org" root)))
+      (should (equal (mbork-tasks-test--ok "lint") "Lint: clean\n"))
+      (make-directory (expand-file-name "other.local" root))
+      (should (equal (car (mbork-tasks-test--run "lint")) 1))
+      (should (string-match-p "several private" mbork-tasks-test--stderr)))))
 
 (ert-deftest mbork-tasks-test-locked-file ()
   (mbork-tasks-test--in-dir
@@ -185,22 +204,13 @@
 
 (ert-deftest mbork-tasks-test-lint-config-must-match ()
   (mbork-tasks-test--in-dir
-    (let ((path (expand-file-name "CLOSED.org" dir)))
-      (with-temp-file path
-        (insert-file-contents path)
-        (goto-char (point-min))
-        (re-search-forward "WIP_K 3")
-        (replace-match "WIP_K 4")))
+    (mbork-tasks-test--edit-file "CLOSED.org" "WIP_K 3" "WIP_K 4")
     (should (string-match-p "Config differs" (cadr (mbork-tasks-test--run "lint"))))))
 
 (ert-deftest mbork-tasks-test-lint-settings ()
   (mbork-tasks-test--in-dir
     (dolist (name mbork-tasks-file-names)
-      (let ((path (expand-file-name name dir)))
-        (with-temp-file path
-          (insert-file-contents path)
-          (goto-char (point-max))
-          (insert "#+SETUPFILE: elsewhere.org\n"))))
+      (mbork-tasks-test--edit-file name "\\'" "#+SETUPFILE: elsewhere.org\n"))
     (let ((result (mbork-tasks-test--run "lint")))
       (should (equal (car result) 1))
       (should (string-match-p "#\\+SETUPFILE: is not a setting of a task file"
@@ -209,12 +219,7 @@
 
 (ert-deftest mbork-tasks-test-lint-keyword-on-section ()
   (mbork-tasks-test--in-dir
-    (let ((path (expand-file-name "TODO.org" dir)))
-      (with-temp-file path
-        (insert-file-contents path)
-        (goto-char (point-min))
-        (re-search-forward "^\\* Tasks")
-        (replace-match "* DONE Tasks")))
+    (mbork-tasks-test--edit-file "TODO.org" "^\\* Tasks$" "* DONE Tasks")
     (let ((result (mbork-tasks-test--run "lint")))
       (should (equal (car result) 1))
       (should (string-match-p "keyword or priority on top-level headline \"Tasks\""
@@ -438,96 +443,83 @@
     (buffer-string)))
 
 (ert-deftest mbork-tasks-test-review-measures-diff ()
-  (let* ((root (file-name-as-directory (make-temp-file "mbork-tasks-repo" t)))
-         (default-directory root)
-         (process-environment (append mbork-tasks-test--git-env '("MBORK_TASKS_USER")
-                                      process-environment)))
-    (unwind-protect
-        (cl-letf (((symbol-function 'user-login-name) (lambda (&rest _) "tester"))
-                  ((symbol-function 'mbork-tasks--now)
-                   (lambda () (encode-time '(0 30 10 11 12 2026 nil -1 nil)))))
-          (mbork-tasks-test--git "init" "--quiet" "--initial-branch=main")
-          (with-temp-file "code.txt" (insert "one\ntwo\n"))
-          (mbork-tasks-test--git "add" "code.txt")
-          (mbork-tasks-test--git "commit" "--quiet" "-m" "start")
-          (make-directory "tester.local")
-          (with-temp-file ".git/info/exclude" (insert "tester.local\n"))
-          (mbork-tasks-test--ok "init")
-          (mbork-tasks-test--ok "add" "A task")
-          (mbork-tasks-test--ok "add" "Another")
-          (mbork-tasks-test--ok "add" "A third")
-          (mbork-tasks-test--ok "state" "T2" "started")
-          ;; Off the task's branch: said, not measured.
-          (should (equal (mbork-tasks-test--ok "state" "T2" "in-review")
-                         (concat "T2: STARTED -> IN-REVIEW "
-                                 "(SLOC_ACTUAL not measured: on branch main, not T2's)\n")))
-          ;; Uncommitted changes and a new file not added yet count; a
-          ;; symlink, dangling or not, is one line, and an untracked
-          ;; repository (listed as nested/) is not read.
-          (mbork-tasks-test--git "checkout" "--quiet" "-b" "t1_feature")
-          (with-temp-file "code.txt" (insert "one\n2\nthree\n"))
-          (with-temp-file "new.txt" (insert "a\nb\n"))
-          (mbork-tasks-test--git "init" "--quiet" "nested")
-          (make-symbolic-link "nowhere" "dangling")
-          (mbork-tasks-test--ok "state" "T1" "started")
-          (should (equal (mbork-tasks-test--ok "state" "T1" "in-review")
-                         "T1: STARTED -> IN-REVIEW (SLOC_ACTUAL 6)\n"))
-          (delete-directory "nested" t)
-          (delete-file "dangling")
-          (let ((todo (mbork-tasks-test--private-file "TODO.org")))
-            (should (string-match-p "^:SLOC_ACTUAL: +6$" todo))
-            (should (string-match-p "^:SLOC_MEASURED: \\[2026-12-11 Fri 10:30\\] at IN-REVIEW$"
-                                    todo)))
-          ;; Still on the unmerged branch at DONE: measured again.
-          (with-temp-file "code.txt" (insert "one\n2\nthree\nfour\n"))
-          (mbork-tasks-test--git "add" "code.txt" "new.txt")
-          (mbork-tasks-test--git "commit" "--quiet" "-m" "T1")
-          (should (equal (mbork-tasks-test--ok "state" "T1" "done")
-                         "T1: IN-REVIEW -> DONE (SLOC_ACTUAL 6; moved to CLOSED.org)\n"))
-          (should (string-match-p "^:SLOC_MEASURED: \\[2026-12-11 Fri 10:30\\] at DONE$"
-                                  (mbork-tasks-test--private-file "CLOSED.org")))
-          ;; On a branch merged into main already: the old value stands.
-          (mbork-tasks-test--git "checkout" "--quiet" "-b" "t3")
-          (with-temp-file "code.txt" (insert "five\n"))
-          (mbork-tasks-test--git "commit" "--quiet" "-a" "-m" "T3")
-          (mbork-tasks-test--ok "state" "T3" "started")
-          (mbork-tasks-test--ok "state" "T3" "in-review")
-          (mbork-tasks-test--git "checkout" "--quiet" "main")
-          (mbork-tasks-test--git "merge" "--quiet" "--ff-only" "t3")
-          (mbork-tasks-test--git "checkout" "--quiet" "t3")
-          (should (equal (mbork-tasks-test--ok "state" "T3" "done")
-                         "T3: IN-REVIEW -> DONE (moved to CLOSED.org)\n"))
-          (should (string-match-p "^:SLOC_MEASURED: .* at IN-REVIEW$"
-                                  (mbork-tasks-test--private-file "CLOSED.org")))
-          ;; Off the branch at DONE: the old value stands, nothing said.
-          (mbork-tasks-test--git "checkout" "--quiet" "main")
-          (should (equal (mbork-tasks-test--ok "state" "T2" "done")
-                         "T2: IN-REVIEW -> DONE (moved to CLOSED.org)\n"))
-          ;; A branch with no commits yet is not merged: measured at DONE.
-          (mbork-tasks-test--ok "add" "A fourth")
-          (mbork-tasks-test--git "checkout" "--quiet" "-b" "t4")
-          (mbork-tasks-test--ok "state" "T4" "started")
-          (mbork-tasks-test--ok "state" "T4" "in-review")
-          (with-temp-file "code.txt" (insert "five\nsix\n"))
-          (should (equal (mbork-tasks-test--ok "state" "T4" "done")
-                         "T4: IN-REVIEW -> DONE (SLOC_ACTUAL 1; moved to CLOSED.org)\n")))
-      (delete-directory root t))))
+  (mbork-tasks-test--in-repo
+    (mbork-tasks-test--git "init" "--quiet" "--initial-branch=main")
+    (with-temp-file "code.txt" (insert "one\ntwo\n"))
+    (mbork-tasks-test--git "add" "code.txt")
+    (mbork-tasks-test--git "commit" "--quiet" "-m" "start")
+    (make-directory "tester.local")
+    (with-temp-file ".git/info/exclude" (insert "tester.local\n"))
+    (mbork-tasks-test--ok "init")
+    (mbork-tasks-test--ok "add" "A task")
+    (mbork-tasks-test--ok "add" "Another")
+    (mbork-tasks-test--ok "add" "A third")
+    (mbork-tasks-test--ok "state" "T2" "started")
+    ;; Off the task's branch: said, not measured.
+    (should (equal (mbork-tasks-test--ok "state" "T2" "in-review")
+                   (concat "T2: STARTED -> IN-REVIEW "
+                           "(SLOC_ACTUAL not measured: on branch main, not T2's)\n")))
+    ;; Uncommitted changes and a new file not added yet count; a
+    ;; symlink, dangling or not, is one line, and an untracked
+    ;; repository (listed as nested/) is not read.
+    (mbork-tasks-test--git "checkout" "--quiet" "-b" "t1_feature")
+    (with-temp-file "code.txt" (insert "one\n2\nthree\n"))
+    (with-temp-file "new.txt" (insert "a\nb\n"))
+    (mbork-tasks-test--git "init" "--quiet" "nested")
+    (make-symbolic-link "nowhere" "dangling")
+    (mbork-tasks-test--ok "state" "T1" "started")
+    (should (equal (mbork-tasks-test--ok "state" "T1" "in-review")
+                   "T1: STARTED -> IN-REVIEW (SLOC_ACTUAL 6)\n"))
+    (delete-directory "nested" t)
+    (delete-file "dangling")
+    (let ((todo (mbork-tasks-test--private-file "TODO.org")))
+      (should (string-match-p "^:SLOC_ACTUAL: +6$" todo))
+      (should (string-match-p "^:SLOC_MEASURED: \\[2026-12-11 Fri 10:30\\] at IN-REVIEW$"
+                              todo)))
+    ;; Still on the unmerged branch at DONE: measured again.
+    (with-temp-file "code.txt" (insert "one\n2\nthree\nfour\n"))
+    (mbork-tasks-test--git "add" "code.txt" "new.txt")
+    (mbork-tasks-test--git "commit" "--quiet" "-m" "T1")
+    (should (equal (mbork-tasks-test--ok "state" "T1" "done")
+                   "T1: IN-REVIEW -> DONE (SLOC_ACTUAL 6; moved to CLOSED.org)\n"))
+    (should (string-match-p "^:SLOC_MEASURED: \\[2026-12-11 Fri 10:30\\] at DONE$"
+                            (mbork-tasks-test--private-file "CLOSED.org")))
+    ;; On a branch merged into main already: the old value stands.
+    (mbork-tasks-test--git "checkout" "--quiet" "-b" "t3")
+    (with-temp-file "code.txt" (insert "five\n"))
+    (mbork-tasks-test--git "commit" "--quiet" "-a" "-m" "T3")
+    (mbork-tasks-test--ok "state" "T3" "started")
+    (mbork-tasks-test--ok "state" "T3" "in-review")
+    (mbork-tasks-test--git "checkout" "--quiet" "main")
+    (mbork-tasks-test--git "merge" "--quiet" "--ff-only" "t3")
+    (mbork-tasks-test--git "checkout" "--quiet" "t3")
+    (should (equal (mbork-tasks-test--ok "state" "T3" "done")
+                   "T3: IN-REVIEW -> DONE (moved to CLOSED.org)\n"))
+    (should (string-match-p "^:SLOC_MEASURED: .* at IN-REVIEW$"
+                            (mbork-tasks-test--private-file "CLOSED.org")))
+    ;; Off the branch at DONE: the old value stands, nothing said.
+    (mbork-tasks-test--git "checkout" "--quiet" "main")
+    (should (equal (mbork-tasks-test--ok "state" "T2" "done")
+                   "T2: IN-REVIEW -> DONE (moved to CLOSED.org)\n"))
+    ;; A branch with no commits yet is not merged: measured at DONE.
+    (mbork-tasks-test--ok "add" "A fourth")
+    (mbork-tasks-test--git "checkout" "--quiet" "-b" "t4")
+    (mbork-tasks-test--ok "state" "T4" "started")
+    (mbork-tasks-test--ok "state" "T4" "in-review")
+    (with-temp-file "code.txt" (insert "five\nsix\n"))
+    (should (equal (mbork-tasks-test--ok "state" "T4" "done")
+                   "T4: IN-REVIEW -> DONE (SLOC_ACTUAL 1; moved to CLOSED.org)\n"))))
 
 (ert-deftest mbork-tasks-test-review-without-git ()
-  (let* ((root (file-name-as-directory (make-temp-file "mbork-tasks-repo" t)))
-         (default-directory root)
-         (process-environment (cons "MBORK_TASKS_USER" process-environment)))
-    (unwind-protect
-        (cl-letf (((symbol-function 'user-login-name) (lambda (&rest _) "tester")))
-          (make-directory ".git")
-          (make-directory "tester.local/tasks" t)
-          (mbork-tasks-test--ok "init" "tester.local/tasks")
-          (mbork-tasks-test--ok "add" "A task")
-          (mbork-tasks-test--ok "state" "T1" "started")
-          (let ((exec-path nil))
-            (should (string-match-p "SLOC_ACTUAL not measured"
-                                    (mbork-tasks-test--ok "state" "T1" "in-review")))))
-      (delete-directory root t))))
+  (mbork-tasks-test--in-repo
+    (make-directory ".git")
+    (make-directory "tester.local/tasks" t)
+    (mbork-tasks-test--ok "init" "tester.local/tasks")
+    (mbork-tasks-test--ok "add" "A task")
+    (mbork-tasks-test--ok "state" "T1" "started")
+    (let ((exec-path nil))
+      (should (string-match-p "SLOC_ACTUAL not measured"
+                              (mbork-tasks-test--ok "state" "T1" "in-review"))))))
 
 (ert-deftest mbork-tasks-test-task-branch-names ()
   (dolist (branch '("t42" "T42-fix" "t42_fix" "t42/fix"))
@@ -583,12 +575,9 @@
   (mbork-tasks-test--in-dir
     (mbork-tasks-test--board)
     ;; Clocking a task in Emacs puts CLOCK lines on top of its LOGBOOK.
-    (let ((path (expand-file-name "TODO.org" dir)))
-      (with-temp-file path
-        (insert-file-contents path)
-        (goto-char (point-min))
-        (while (re-search-forward "^:LOGBOOK:\n" nil t)
-          (insert "CLOCK: [2026-12-11 Fri 09:00]--[2026-12-11 Fri 09:30] =>  0:30\n"))))
+    (mbork-tasks-test--edit-file
+     "TODO.org" "^:LOGBOOK:\n"
+     ":LOGBOOK:\nCLOCK: [2026-12-11 Fri 09:00]--[2026-12-11 Fri 09:30] =>  0:30\n")
     (should (string-match-p "T3 .*(rework: Fix naming)" (mbork-tasks-test--ok "next" "-n" "1")))
     (should (string-match-p "T2 +WAITING .*(waiting: Key from Bob)"
                             (mbork-tasks-test--ok "status")))))
@@ -604,11 +593,7 @@
 (ert-deftest mbork-tasks-test-next-in-a-team ()
   (mbork-tasks-test--in-dir
     (dolist (name mbork-tasks-file-names)
-      (let ((path (expand-file-name name dir)))
-        (with-temp-file path
-          (insert-file-contents path)
-          (re-search-forward "ASSIGNEE_ALL tester")
-          (replace-match "ASSIGNEE_ALL tester janek"))))
+      (mbork-tasks-test--edit-file name "ASSIGNEE_ALL tester" "ASSIGNEE_ALL tester janek"))
     (let ((process-environment (cons "MBORK_TASKS_USER=janek" process-environment)))
       (mbork-tasks-test--ok "add" "--todo" "Janek's")
       (mbork-tasks-test--ok "state" "T1" "started")
@@ -684,11 +669,6 @@
 
 ;;;; Committing
 
-(defconst mbork-tasks-test--git-env
-  '("GIT_AUTHOR_NAME=t" "GIT_AUTHOR_EMAIL=t@t" "GIT_COMMITTER_NAME=t" "GIT_COMMITTER_EMAIL=t@t"
-    "GIT_CONFIG_GLOBAL=/dev/null")
-  "A Git identity for the tests, and no global configuration.")
-
 (defun mbork-tasks-test--output (program &rest args)
   "The output of PROGRAM run with ARGS."
   (with-temp-buffer
@@ -707,73 +687,53 @@
     (should (file-exists-p "notes/RCS/T1.org,v"))
     (should (equal mbork-tasks-test--stderr ""))
     (should (equal (mbork-tasks-test--ok "commit") "Nothing committed\n"))
-    (let ((path (expand-file-name "TODO.org" dir)))
-      (with-temp-file path
-        (insert-file-contents path)
-        (re-search-forward "^\\* Tasks\n")
-        (insert "Hand-written note under Tasks.\n")))
+    (mbork-tasks-test--insert-tasks "TODO.org" "Hand-written note under Tasks.\n")
     (should (equal (mbork-tasks-test--ok "commit" "By hand") "Committed the task files\n"))
     (should (string-match-p "total revisions: 2"
                             (mbork-tasks-test--output "rlog" "-h" "TODO.org")))))
 
 (ert-deftest mbork-tasks-test-commit-to-git ()
-  (let* ((dir (file-name-as-directory (make-temp-file "mbork-tasks-team" t)))
-         (default-directory dir)
-         (process-environment (append mbork-tasks-test--git-env '("MBORK_TASKS_USER")
-                                      process-environment)))
-    (unwind-protect
-        (cl-letf (((symbol-function 'user-login-name) (lambda (&rest _) "tester")))
-          (call-process "git" nil nil nil "init" "--quiet")
-          (with-temp-file "unrelated.txt" (insert "staged, not ours\n"))
-          (call-process "git" nil nil nil "add" "unrelated.txt")
-          (mbork-tasks-test--ok "init" dir)
-          (should-not (file-exists-p "RCS"))
-          (mbork-tasks-test--ok "add" "A task")
-          (should (equal (mbork-tasks-test--output "git" "log" "--format=%s")
-                         (format "Added T1 to BACKLOG.org\n%s %s\n"
-                                 "Created TODO.org, BACKLOG.org, CLOSED.org in"
-                                 (abbreviate-file-name dir))))
-          ;; Only the task files were committed.
-          (should (equal (mbork-tasks-test--output "git" "status" "--short")
-                         "A  unrelated.txt\n"))
-          (let ((path (expand-file-name "TODO.org" dir)))
-            (with-temp-file path
-              (insert-file-contents path)
-              (re-search-forward "^\\* Tasks\n")
-              (insert "Hand-written note under Tasks.\n")))
-          (should (equal (mbork-tasks-test--ok "commit" "Note" "by" "hand")
-                         "Committed the task files\n"))
-          (should (equal (mbork-tasks-test--output "git" "log" "-1" "--format=%s")
-                         "Note by hand\n"))
-          (should (equal (mbork-tasks-test--ok "commit") "Nothing committed\n"))
-          ;; From a subdirectory of the task repository.
-          (mbork-tasks-test--ok "wrap" "T1" (mbork-tasks-test--write-text "Next.\n"))
-          (let ((default-directory (expand-file-name "notes/" dir)))
-            (should (string-prefix-p "T1 in BACKLOG.org" (mbork-tasks-test--ok "show" "T1"))))
-          ;; A notes file deleted by hand: the deletion is committed.
-          (delete-file "notes/T1.org")
-          (should (equal (mbork-tasks-test--ok "commit" "Drop" "notes")
-                         "Committed the task files\n"))
-          (should (equal (mbork-tasks-test--output "git" "ls-files" "notes") "")))
-      (delete-directory dir t))))
+  (mbork-tasks-test--in-temp-dir dir "mbork-tasks-team"
+    (call-process "git" nil nil nil "init" "--quiet")
+    (with-temp-file "unrelated.txt" (insert "staged, not ours\n"))
+    (call-process "git" nil nil nil "add" "unrelated.txt")
+    (mbork-tasks-test--ok "init" dir)
+    (should-not (file-exists-p "RCS"))
+    (mbork-tasks-test--ok "add" "A task")
+    (should (equal (mbork-tasks-test--output "git" "log" "--format=%s")
+                   (format "Added T1 to BACKLOG.org\n%s %s\n"
+                           "Created TODO.org, BACKLOG.org, CLOSED.org in"
+                           (abbreviate-file-name dir))))
+    ;; Only the task files were committed.
+    (should (equal (mbork-tasks-test--output "git" "status" "--short")
+                   "A  unrelated.txt\n"))
+    (mbork-tasks-test--insert-tasks "TODO.org" "Hand-written note under Tasks.\n")
+    (should (equal (mbork-tasks-test--ok "commit" "Note" "by" "hand")
+                   "Committed the task files\n"))
+    (should (equal (mbork-tasks-test--output "git" "log" "-1" "--format=%s")
+                   "Note by hand\n"))
+    (should (equal (mbork-tasks-test--ok "commit") "Nothing committed\n"))
+    ;; From a subdirectory of the task repository.
+    (mbork-tasks-test--ok "wrap" "T1" (mbork-tasks-test--write-text "Next.\n"))
+    (let ((default-directory (expand-file-name "notes/" dir)))
+      (should (string-prefix-p "T1 in BACKLOG.org" (mbork-tasks-test--ok "show" "T1"))))
+    ;; A notes file deleted by hand: the deletion is committed.
+    (delete-file "notes/T1.org")
+    (should (equal (mbork-tasks-test--ok "commit" "Drop" "notes")
+                   "Committed the task files\n"))
+    (should (equal (mbork-tasks-test--output "git" "ls-files" "notes") ""))))
 
 (ert-deftest mbork-tasks-test-no-commit-inside-a-project ()
-  (let* ((root (file-name-as-directory (make-temp-file "mbork-tasks-repo" t)))
-         (default-directory root)
-         (process-environment (append mbork-tasks-test--git-env '("MBORK_TASKS_USER")
-                                      process-environment)))
-    (unwind-protect
-        (cl-letf (((symbol-function 'user-login-name) (lambda (&rest _) "tester")))
-          (call-process "git" nil nil nil "init" "--quiet")
-          (mbork-tasks-test--ok "init")
-          (should (string-match-p "Git does not ignore" mbork-tasks-test--stderr))
-          (delete-directory "tester.local/tasks/RCS" t)
-          (mbork-tasks-test--ok "add" "A task")
-          (should (string-match-p "not committed" mbork-tasks-test--stderr))
-          (should (equal (mbork-tasks-test--ok "commit") "Nothing committed\n"))
-          (should (string-match-p "does not have any commits yet"
-                                  (mbork-tasks-test--output "git" "log"))))
-      (delete-directory root t))))
+  (mbork-tasks-test--in-repo
+    (call-process "git" nil nil nil "init" "--quiet")
+    (mbork-tasks-test--ok "init")
+    (should (string-match-p "Git does not ignore" mbork-tasks-test--stderr))
+    (delete-directory "tester.local/tasks/RCS" t)
+    (mbork-tasks-test--ok "add" "A task")
+    (should (string-match-p "not committed" mbork-tasks-test--stderr))
+    (should (equal (mbork-tasks-test--ok "commit") "Nothing committed\n"))
+    (should (string-match-p "does not have any commits yet"
+                            (mbork-tasks-test--output "git" "log")))))
 
 ;;;; Renumbering
 
