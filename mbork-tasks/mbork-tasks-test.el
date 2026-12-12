@@ -336,53 +336,94 @@
                               backlog)))
     (should (equal (car (mbork-tasks-test--run "demote" "T1")) 1))))
 
+(defun mbork-tasks-test--git (&rest args)
+  "Run git with ARGS, and fail the test unless it succeeds."
+  (with-temp-buffer
+    (unless (equal (apply #'call-process "git" nil t nil args) 0)
+      (ert-fail (list (cons "git" args) (buffer-string))))))
+
+(defun mbork-tasks-test--private-file (name)
+  "The contents of the task file NAME in tester.local/tasks/."
+  (with-temp-buffer
+    (insert-file-contents (expand-file-name name "tester.local/tasks"))
+    (buffer-string)))
+
 (ert-deftest mbork-tasks-test-review-measures-diff ()
   (let* ((root (file-name-as-directory (make-temp-file "mbork-tasks-repo" t)))
          (default-directory root)
-         (process-environment (append '("GIT_AUTHOR_NAME=t" "GIT_AUTHOR_EMAIL=t@t"
-                                        "GIT_COMMITTER_NAME=t" "GIT_COMMITTER_EMAIL=t@t"
-                                        "MBORK_TASKS_USER")
+         (process-environment (append mbork-tasks-test--git-env '("MBORK_TASKS_USER")
                                       process-environment)))
     (unwind-protect
         (cl-letf (((symbol-function 'user-login-name) (lambda (&rest _) "tester"))
                   ((symbol-function 'mbork-tasks--now)
                    (lambda () (encode-time '(0 30 10 11 12 2026 nil -1 nil)))))
-          (call-process "git" nil nil nil "init" "--quiet" "--initial-branch=main")
+          (mbork-tasks-test--git "init" "--quiet" "--initial-branch=main")
           (with-temp-file "code.txt" (insert "one\ntwo\n"))
-          (call-process "git" nil nil nil "add" "code.txt")
-          (call-process "git" nil nil nil "commit" "--quiet" "-m" "start")
+          (mbork-tasks-test--git "add" "code.txt")
+          (mbork-tasks-test--git "commit" "--quiet" "-m" "start")
           (make-directory "tester.local")
+          (with-temp-file ".git/info/exclude" (insert "tester.local\n"))
           (mbork-tasks-test--ok "init")
           (mbork-tasks-test--ok "add" "A task")
           (mbork-tasks-test--ok "add" "Another")
+          (mbork-tasks-test--ok "add" "A third")
           (mbork-tasks-test--ok "state" "T2" "started")
           ;; Off the task's branch: said, not measured.
           (should (equal (mbork-tasks-test--ok "state" "T2" "in-review")
                          (concat "T2: STARTED -> IN-REVIEW "
                                  "(SLOC_ACTUAL not measured: on branch main, not T2's)\n")))
-          (call-process "git" nil nil nil "checkout" "--quiet" "-b" "t1_feature")
+          ;; Uncommitted changes and a new file not added yet count.
+          (mbork-tasks-test--git "checkout" "--quiet" "-b" "t1_feature")
           (with-temp-file "code.txt" (insert "one\n2\nthree\n"))
+          (with-temp-file "new.txt" (insert "a\nb\n"))
           (mbork-tasks-test--ok "state" "T1" "started")
           (should (equal (mbork-tasks-test--ok "state" "T1" "in-review")
-                         "T1: STARTED -> IN-REVIEW (SLOC_ACTUAL 3)\n"))
-          (let ((todo (with-temp-buffer
-                        (insert-file-contents "tester.local/tasks/TODO.org")
-                        (buffer-string))))
-            (should (string-match-p "^:SLOC_ACTUAL: +3$" todo))
+                         "T1: STARTED -> IN-REVIEW (SLOC_ACTUAL 5)\n"))
+          (let ((todo (mbork-tasks-test--private-file "TODO.org")))
+            (should (string-match-p "^:SLOC_ACTUAL: +5$" todo))
             (should (string-match-p "^:SLOC_MEASURED: \\[2026-12-11 Fri 10:30\\] at IN-REVIEW$"
                                     todo)))
-          ;; Still on the branch at DONE: measured again.
+          ;; Still on the unmerged branch at DONE: measured again.
           (with-temp-file "code.txt" (insert "one\n2\nthree\nfour\n"))
+          (mbork-tasks-test--git "add" "code.txt" "new.txt")
+          (mbork-tasks-test--git "commit" "--quiet" "-m" "T1")
           (should (equal (mbork-tasks-test--ok "state" "T1" "done")
-                         "T1: IN-REVIEW -> DONE (SLOC_ACTUAL 4; moved to CLOSED.org)\n"))
+                         "T1: IN-REVIEW -> DONE (SLOC_ACTUAL 6; moved to CLOSED.org)\n"))
           (should (string-match-p "^:SLOC_MEASURED: \\[2026-12-11 Fri 10:30\\] at DONE$"
-                                  (with-temp-buffer
-                                    (insert-file-contents "tester.local/tasks/CLOSED.org")
-                                    (buffer-string))))
+                                  (mbork-tasks-test--private-file "CLOSED.org")))
+          ;; On a branch merged into main already: the old value stands.
+          (mbork-tasks-test--git "checkout" "--quiet" "-b" "t3")
+          (with-temp-file "code.txt" (insert "five\n"))
+          (mbork-tasks-test--git "commit" "--quiet" "-a" "-m" "T3")
+          (mbork-tasks-test--ok "state" "T3" "started")
+          (mbork-tasks-test--ok "state" "T3" "in-review")
+          (mbork-tasks-test--git "checkout" "--quiet" "main")
+          (mbork-tasks-test--git "merge" "--quiet" "--ff-only" "t3")
+          (mbork-tasks-test--git "checkout" "--quiet" "t3")
+          (should (equal (mbork-tasks-test--ok "state" "T3" "done")
+                         "T3: IN-REVIEW -> DONE (moved to CLOSED.org)\n"))
+          (should (string-match-p "^:SLOC_MEASURED: .* at IN-REVIEW$"
+                                  (mbork-tasks-test--private-file "CLOSED.org")))
           ;; Off the branch at DONE: the old value stands, nothing said.
-          (call-process "git" nil nil nil "checkout" "--quiet" "main")
+          (mbork-tasks-test--git "checkout" "--quiet" "main")
           (should (equal (mbork-tasks-test--ok "state" "T2" "done")
                          "T2: IN-REVIEW -> DONE (moved to CLOSED.org)\n")))
+      (delete-directory root t))))
+
+(ert-deftest mbork-tasks-test-review-without-git ()
+  (let* ((root (file-name-as-directory (make-temp-file "mbork-tasks-repo" t)))
+         (default-directory root)
+         (process-environment (cons "MBORK_TASKS_USER" process-environment)))
+    (unwind-protect
+        (cl-letf (((symbol-function 'user-login-name) (lambda (&rest _) "tester")))
+          (make-directory ".git")
+          (make-directory "tester.local/tasks" t)
+          (mbork-tasks-test--ok "init" "tester.local/tasks")
+          (mbork-tasks-test--ok "add" "A task")
+          (mbork-tasks-test--ok "state" "T1" "started")
+          (let ((exec-path nil))
+            (should (string-match-p "SLOC_ACTUAL not measured"
+                                    (mbork-tasks-test--ok "state" "T1" "in-review")))))
       (delete-directory root t))))
 
 (ert-deftest mbork-tasks-test-task-branch-names ()
@@ -434,6 +475,28 @@
                            (split-string (mbork-tasks-test--ok "next" "-n" "10") "\n" t))
                    '("T3" "T1" "T6" "T7" "T4" "T5")))
     (should (equal (car (mbork-tasks-test--run "next" "-n" "0")) 1))))
+
+(ert-deftest mbork-tasks-test-clock-lines-on-top ()
+  (mbork-tasks-test--in-dir
+    (mbork-tasks-test--board)
+    ;; Clocking a task in Emacs puts CLOCK lines on top of its LOGBOOK.
+    (let ((path (expand-file-name "TODO.org" dir)))
+      (with-temp-file path
+        (insert-file-contents path)
+        (goto-char (point-min))
+        (while (re-search-forward "^:LOGBOOK:\n" nil t)
+          (insert "CLOCK: [2026-12-11 Fri 09:00]--[2026-12-11 Fri 09:30] =>  0:30\n"))))
+    (should (string-match-p "T3 .*(rework: Fix naming)" (mbork-tasks-test--ok "next" "-n" "1")))
+    (should (string-match-p "T2 +WAITING .*(waiting: Key from Bob)"
+                            (mbork-tasks-test--ok "status")))))
+
+(ert-deftest mbork-tasks-test-closed-goes-nowhere ()
+  (mbork-tasks-test--in-dir
+    (mbork-tasks-test--ok "add" "A task")
+    (mbork-tasks-test--ok "state" "T1" "canceled" "Not needed")
+    (should (equal (mbork-tasks-test--ok "state" "T1") "T1 CANCELED -> nothing\n"))
+    (should (equal (car (mbork-tasks-test--run "state" "T1" "started")) 1))
+    (should (string-match-p "it may go to nothing$" mbork-tasks-test--stderr))))
 
 (ert-deftest mbork-tasks-test-next-in-a-team ()
   (mbork-tasks-test--in-dir

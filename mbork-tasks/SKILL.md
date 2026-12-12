@@ -60,8 +60,10 @@ A task is a level-2 headline, `** STATE [#P] T42 Title`, with
 `CREATED`, `CREATED_BY`, and optionally `ASSIGNEE` (a human),
 `Effort` (the time a human needs to *review* the change, `H:MM`),
 `SLOC` (estimated lines changed) and `BLOCKED_BY` (task IDs).  The
-CLI adds `SLOC_ACTUAL` (lines changed on the task's branch) and
-`SLOC_MEASURED` (when, and at which state, that was measured).  Its
+CLI adds `SLOC_ACTUAL` (lines changed on the task's branch, since it
+left `main` or `master`, uncommitted changes and new files not yet
+added included) and `SLOC_MEASURED` (when, and at which state, that
+was measured).  Its
 body is the description, ending with `Done when:` and what makes the
 task done.
 
@@ -85,7 +87,8 @@ go.  Besides the state, a transition:
 - to `STARTED`: moves the task from the backlog to `TODO.org`, and
   assigns it to the caller when nobody is;
 - to `IN-REVIEW`: measures `SLOC_ACTUAL`, or says why it cannot;
-- to `DONE`: measures it again when still on the task's branch;
+- to `DONE`: measures it again when still on the task's branch and
+  that is not merged yet;
 - to `DONE` or `CANCELED`: adds a `CLOSED:` line and moves the task to
   `CLOSED.org`.
 

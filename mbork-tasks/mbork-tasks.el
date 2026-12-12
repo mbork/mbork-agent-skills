@@ -931,10 +931,13 @@ Return the task as it is after the move."
           (mbork-tasks--task-at-point target))))))
 
 (defun mbork-tasks--git (&rest args)
-  "Run git with ARGS in `default-directory'; return its output, or nil on failure."
+  "Run git with ARGS in `default-directory'; return its output.
+Return nil when it fails, or when there is no git to run."
   (with-temp-buffer
-    (when (eq 0 (apply #'call-process "git" nil '(t nil) nil args))
-      (string-trim (buffer-string)))))
+    (condition-case nil
+        (when (eq 0 (apply #'call-process "git" nil '(t nil) nil args))
+          (string-trim (buffer-string)))
+      (file-missing nil))))
 
 (defun mbork-tasks--task-branch-p (branch id)
   "Non-nil when BRANCH is named after the task ID: t42, or t42 followed by
@@ -942,11 +945,43 @@ Return the task as it is after the move."
   (string-match-p (concat "\\`" (regexp-quote (downcase id)) "\\([-_/]\\|\\'\\)")
                   (downcase branch)))
 
-(defun mbork-tasks--diff-size (id)
+(defun mbork-tasks--numstat-size (numstat)
+  "The lines added and deleted in the output NUMSTAT of git diff --numstat.
+A binary file, shown with - for both, counts as nothing."
+  (apply #'+ (mapcar (lambda (line)
+                       (pcase (split-string line "\t")
+                         (`(,added ,deleted . ,_)
+                          (+ (string-to-number added) (string-to-number deleted)))
+                         (_ 0)))
+                     (split-string numstat "\n" t))))
+
+(defun mbork-tasks--untracked-size ()
+  "The lines of the files Git does not track and does not ignore.
+Run in the root of the work tree.  A binary file (one holding a NUL
+byte) counts as nothing, as git diff --numstat counts it."
+  (let ((files (split-string (or (mbork-tasks--git "ls-files" "--others"
+                                                   "--exclude-standard" "-z")
+                                 "")
+                             "\0" t)))
+    (apply #'+ (mapcar (lambda (file)
+                         (with-temp-buffer
+                           (insert-file-contents-literally file)
+                           (goto-char (point-min))
+                           (if (search-forward "\0" nil t)
+                               0
+                             (count-lines (point-min) (point-max)))))
+                       files))))
+
+(defun mbork-tasks--diff-size (id &optional merged-is-done-flag)
   "The lines changed for task ID, or a string saying why they cannot be
-measured.  They can when the current repository -- the project, not a
-task repository -- is on a branch named after ID: the lines added and
-deleted since it left main or master, uncommitted ones included."
+measured.
+
+They can when the current repository -- the project, not a task
+repository -- is on a branch named after ID: the lines added and deleted
+since it left main or master, uncommitted changes and new files not yet
+added included.  With MERGED-IS-DONE-FLAG, a branch merged into main or
+master already is not measured: what it changes is in the base now, so
+the diff would show only what is left uncommitted."
   (let ((root (mbork-tasks--repo-root default-directory)))
     (cond
      ((null root) "not in a Git repository")
@@ -964,19 +999,20 @@ deleted since it left main or master, uncommitted ones included."
             (cond
              ((null base) "no main or master branch to compare with")
              ((null numstat) (format "git cannot compare %s with %s" branch base))
-             (t (apply #'+ (mapcar (lambda (line)
-                                     (pcase (split-string line "\t")
-                                       (`(,added ,deleted . ,_)
-                                        (+ (string-to-number added)
-                                           (string-to-number deleted)))
-                                       (_ 0)))
-                                   (split-string numstat "\n" t))))))))))))
+             ((and merged-is-done-flag
+                   (mbork-tasks--git "merge-base" "--is-ancestor" "HEAD" base))
+              (format "%s is merged into %s already" branch base))
+             (t (+ (mbork-tasks--numstat-size numstat)
+                   (mbork-tasks--untracked-size)))))))))))
 
 (defun mbork-tasks--measure (task state)
-  "Record the lines changed for TASK, on its way to STATE; return a remark.
+  "Record the lines changed for TASK, on its way to STATE.
 SLOC_ACTUAL gets the size, and SLOC_MEASURED when and at which state it
-was measured.  The remark is nil when nothing could be measured."
-  (let ((size (mbork-tasks--diff-size (plist-get task :id))))
+was measured.  Return (SIZE . REMARK): the size and a remark for the
+report, or (nil . REASON) when nothing could be measured.  On the way
+to DONE, a branch merged already is not measured again; see
+`mbork-tasks--diff-size'."
+  (let ((size (mbork-tasks--diff-size (plist-get task :id) (equal state "DONE"))))
     (if (stringp size)
         (cons nil size)
       (mbork-tasks--at task
@@ -989,8 +1025,8 @@ was measured.  The remark is nil when nothing could be measured."
 Besides the keyword and the log line: STARTED promotes a task from the
 backlog and assigns it to the caller when it has no assignee;
 IN-REVIEW records SLOC_ACTUAL, or says why it cannot; DONE records it
-again when it can, still on the task's branch; DONE and CANCELED add a
-CLOSED line and move the task to CLOSED.org."
+again when it can, still on the task's branch and not merged yet; DONE
+and CANCELED add a CLOSED line and move the task to CLOSED.org."
   (let ((old (plist-get task :state))
         remarks)
     (mbork-tasks--rewrite-headline task :state new)
@@ -1008,8 +1044,9 @@ CLOSED line and move the task to CLOSED.org."
        (pcase-let ((`(,size . ,remark) (mbork-tasks--measure task new)))
          (push (if size remark (concat "SLOC_ACTUAL not measured: " remark)) remarks)))
       ((or "DONE" "CANCELED")
-       ;; After a merge, DONE is usually set off the branch: then the
-       ;; size measured at IN-REVIEW stands, and nothing is said.
+       ;; After a merge, DONE is usually set off the branch, or on a
+       ;; branch merged already: then the size measured at IN-REVIEW
+       ;; stands, and nothing is said.
        (when (equal new "DONE")
          (pcase-let ((`(,size . ,remark) (mbork-tasks--measure task new)))
            (when size
@@ -1033,11 +1070,18 @@ assignee, title."
 
 (defun mbork-tasks--last-log (task)
   "The newest state change in TASK's LOGBOOK: (NEW OLD NOTE), or nil.
-NOTE is nil when the entry has none."
+NOTE is nil when the entry has none.  The newest is the first State
+line of the drawer, which may come after other lines: Emacs puts its
+CLOCK lines on top too."
   (mbork-tasks--at task
     (let ((end (save-excursion (org-end-of-subtree t t) (point))))
       (when (re-search-forward "^[ \t]*:LOGBOOK:[ \t]*$" end t)
-        (forward-line 1)
+        (when (re-search-forward
+               (concat "^\\(?:[ \t]*:END:[ \t]*$\\|"
+                       "- State \"\\([^\"]+\\)\" +from \"\\([^\"]*\\)\" +"
+                       "\\[[^]]+\\]\\( \\\\\\\\\\)?$\\)")
+               end t)
+          (goto-char (match-beginning 0)))
         (when (looking-at (concat "^- State \"\\([^\"]+\\)\" +from \"\\([^\"]*\\)\" +"
                                   "\\[[^]]+\\]\\( \\\\\\\\\\)?$"))
           (let ((new (match-string-no-properties 1))
@@ -1350,12 +1394,13 @@ An empty or missing value removes it."
            (old (plist-get task :state)))
       (if (null (cdr args))
           (mbork-tasks--out "%s %s -> %s" id old
-                            (or (mapconcat (lambda (new)
+                            (if (mbork-tasks--targets old)
+                                (mapconcat (lambda (new)
                                              (if (mbork-tasks--note-required-p old new)
                                                  (concat new " (note)")
                                                new))
                                            (mbork-tasks--targets old) ", ")
-                                "nothing"))
+                              "nothing"))
         (let* ((new (upcase (nth 1 args)))
                (note (string-trim (string-join (nthcdr 2 args) " ")))
                (note (unless (string-empty-p note) note)))
@@ -1369,7 +1414,9 @@ An empty or missing value removes it."
           (unless (member new (mbork-tasks--targets old))
             (mbork-tasks--fail 1 "%s cannot go from %s to %s; from %s it may go to %s"
                                id old new old
-                               (or (string-join (mbork-tasks--targets old) ", ") "nothing")))
+                               (if (mbork-tasks--targets old)
+                                   (string-join (mbork-tasks--targets old) ", ")
+                                 "nothing")))
           (when (and (mbork-tasks--note-required-p old new) (null note))
             (mbork-tasks--fail 1 "%s from %s needs a note: mbork-tasks state %s %s NOTE"
                                new old id new))
