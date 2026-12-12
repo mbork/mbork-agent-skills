@@ -194,6 +194,15 @@ match at all is an error: the test would check nothing."
         (should (file-directory-p lock))
         (should (equal (car (mbork-tasks-test--run "add" "Three")) 2))
         (delete-directory lock)
+        ;; A file kept at a name such a rename could pick is not
+        ;; overwritten by the next stale lock.
+        (let ((kept (format "%s.%d" lock (emacs-pid))))
+          (with-temp-file kept (insert "kept\n"))
+          (make-symbolic-link stale lock)
+          (mbork-tasks--break-stale-lock lock stale)
+          (should-not (file-symlink-p lock))
+          (should (equal (mbork-tasks--file-string kept) "kept\n"))
+          (delete-file kept))
         (should-not (directory-files dir nil "\\.lock\\."))))))
 
 ;;;; Lint

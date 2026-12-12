@@ -325,8 +325,8 @@ The tries are a quarter of a second apart.")
   "Remove LOCK, left by OWNER, a process that is gone.
 Two commands can find the same stale lock, and the slower one would
 delete the lock the faster one has just taken.  So the lock is first
-renamed to a name of this process's own, which is atomic: only one of
-them gets the stale lock.  The other gets the new one, and puts it back.
+renamed to a fresh name of this process's own, which is atomic: only
+one of them gets the stale lock.  The other gets the new one, and puts it back.
 Should a third command take the lock in that moment, a write can still
 be lost; that needs three commands at once and a stale lock.  Should
 the new lock's owner finish in that moment, its lock comes back after
@@ -335,25 +335,26 @@ it has gone: stale, so the next command breaks it.
 Anything at LOCK but a symlink is no lock but someone's file or
 directory: it goes back untouched, and the lock stays taken, so the
 command stops with exit code 2.  Should a lock have been taken in its
-place meanwhile, it stays at the name of this process."
-  (let ((mine (format "%s.%d" lock (emacs-pid))))
+place meanwhile, it stays at the fresh name, which nothing overwrites:
+the name is new each time, and the rename refuses an existing one."
+  (let ((mine (make-temp-name (concat lock "."))))
     (condition-case nil
         (progn
-          (rename-file lock mine t)
+          (rename-file lock mine)
           (let ((target (file-symlink-p mine)))
-            (cond
-             ((null target)
-              (condition-case nil
-                  (rename-file mine lock)
-                (file-already-exists nil)))
-             (t
+            (if (null target)
+                (condition-case nil
+                    (rename-file mine lock)
+                  (file-already-exists nil))
               (unless (equal target owner)
                 (condition-case nil
                     (make-symbolic-link target lock)
                   (file-already-exists nil)))
-              (delete-file mine)))))
+              (delete-file mine))))
       ;; Another command has renamed it first.
-      (file-missing nil))))
+      (file-missing nil)
+      ;; The fresh name taken after all: leave the lock alone.
+      (file-already-exists nil))))
 
 (defun mbork-tasks--lock (dir)
   "Take the lock of the task directory DIR; return its file name.
