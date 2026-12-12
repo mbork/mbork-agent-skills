@@ -337,9 +337,11 @@ it has gone: stale, so the next command breaks it.
 
 Anything at LOCK but a symlink is no lock but someone's file or
 directory: it goes back untouched, and the lock stays taken, so the
-command stops with exit code 2.  Should a lock have been taken in its
-place meanwhile, it stays at the fresh name.  The rename never
-overwrites a file already at that name; the lock then stays as it is."
+command stops with exit code 2.  Should a lock have been taken at
+LOCK meanwhile, that file or directory stays at the fresh name.
+
+The rename never overwrites anything already at the fresh name: it
+fails, and LOCK stays as it is."
   (let ((mine (make-temp-name (concat lock "."))))
     (condition-case nil
         (progn
