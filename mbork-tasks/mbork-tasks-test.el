@@ -82,14 +82,19 @@ BODY makes the repository: a real one, or just a .git directory."
 
 (defun mbork-tasks-test--edit-file (name regexp replacement)
   "Replace every match of REGEXP in the file NAME by REPLACEMENT, literally.
-An empty match, such as \"\\\\'\" for the end, is replaced once."
+An empty match, such as \"\\\\'\" for the end, is replaced once.  No
+match at all is an error: the test would check nothing."
   (let ((path (expand-file-name name default-directory))
-        (done-flag nil))
+        (done-flag nil)
+        (replaced-flag nil))
     (with-temp-file path
       (insert-file-contents path)
       (while (and (not done-flag) (re-search-forward regexp nil t))
         (setq done-flag (= (match-beginning 0) (match-end 0)))
-        (replace-match replacement t t)))))
+        (replace-match replacement t t)
+        (setq replaced-flag t)))
+    (unless replaced-flag
+      (error "No match for %S in %s" regexp name))))
 
 (defun mbork-tasks-test--insert-tasks (name text)
   "Insert TEXT right after the * Tasks headline of the task file NAME."
@@ -359,13 +364,14 @@ An empty match, such as \"\\\\'\" for the end, is replaced once."
                    ("T1" "deadline" "2026-12-20junk") ("T1" "deadline" "2026-02-30")
                    ("T1" "scheduled" "tomorrow")))
       (should (equal (car (apply #'mbork-tasks-test--run "set" bad)) 1)))
+    ;; The refused 2026-02-30 was not rolled over into March either.
+    (should-not (string-match-p "DEADLINE: <2026-03"
+                                (mbork-tasks-test--file "BACKLOG.org")))
     (should (equal (car (mbork-tasks-test--run "add" "Ends in :db:")) 1))
     ;; A colon inside the title is no tag.
     (mbork-tasks-test--ok "set" "T1" "title" "Fix the :db: layer")
     (should (string-match-p "^\\*\\* TODO T1 Fix the :db: layer$"
                             (mbork-tasks-test--file "BACKLOG.org")))
-    (should-not (string-match-p "DEADLINE: <2026-03"
-                                (mbork-tasks-test--file "BACKLOG.org")))
     (should-not (string-match-p "error" (mbork-tasks-test--ok "lint")))))
 
 ;;;; States and moves
@@ -444,9 +450,7 @@ An empty match, such as \"\\\\'\" for the end, is replaced once."
 
 (defun mbork-tasks-test--private-file (name)
   "The contents of the task file NAME in tester.local/tasks/."
-  (with-temp-buffer
-    (insert-file-contents (expand-file-name name "tester.local/tasks"))
-    (buffer-string)))
+  (mbork-tasks--file-string (expand-file-name name "tester.local/tasks")))
 
 (ert-deftest mbork-tasks-test-review-measures-diff ()
   (mbork-tasks-test--in-repo
@@ -465,21 +469,26 @@ An empty match, such as \"\\\\'\" for the end, is replaced once."
     (should (equal (mbork-tasks-test--ok "state" "T2" "in-review")
                    (concat "T2: STARTED -> IN-REVIEW "
                            "(SLOC_ACTUAL not measured: on branch main, not T2's)\n")))
-    ;; Uncommitted changes and a new file not added yet count; a
-    ;; symlink, dangling or not, is one line, and an untracked
-    ;; repository (listed as nested/) is not read.
+    ;; Uncommitted changes and a new file not added yet count.
     (mbork-tasks-test--git "checkout" "--quiet" "-b" "t1_feature")
     (with-temp-file "code.txt" (insert "one\n2\nthree\n"))
     (with-temp-file "new.txt" (insert "a\nb\n"))
-    (mbork-tasks-test--git "init" "--quiet" "nested")
+    ;; A symlink is one line, dangling or not: the live one, to the
+    ;; three lines of code.txt, is not followed.
+    (make-symbolic-link "code.txt" "live")
     (make-symbolic-link "nowhere" "dangling")
+    (should (equal (mbork-tasks--untracked-size) 4))
+    ;; An untracked repository, listed as nested/, adds nothing.
+    (mbork-tasks-test--git "init" "--quiet" "nested")
+    (should (equal (mbork-tasks--untracked-size) 4))
     (mbork-tasks-test--ok "state" "T1" "started")
     (should (equal (mbork-tasks-test--ok "state" "T1" "in-review")
-                   "T1: STARTED -> IN-REVIEW (SLOC_ACTUAL 6)\n"))
+                   "T1: STARTED -> IN-REVIEW (SLOC_ACTUAL 7)\n"))
     (delete-directory "nested" t)
+    (delete-file "live")
     (delete-file "dangling")
     (let ((todo (mbork-tasks-test--private-file "TODO.org")))
-      (should (string-match-p "^:SLOC_ACTUAL: +6$" todo))
+      (should (string-match-p "^:SLOC_ACTUAL: +7$" todo))
       (should (string-match-p "^:SLOC_MEASURED: \\[2026-12-11 Fri 10:30\\] at IN-REVIEW$"
                               todo)))
     ;; Still on the unmerged branch at DONE: measured again.
