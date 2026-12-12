@@ -15,8 +15,13 @@
 # three files, else the root of the Git repository when it does, else
 # tasks/ in the single *.local directory at that root (the D qualifier
 # lets * match a leading dot, so .local counts).
+_mbork_tasks_files=({{FILES}})
+
 _mbork_tasks_has_files() {
-	[[ -f $1/TODO.org && -f $1/BACKLOG.org && -f $1/CLOSED.org ]]
+	local file
+	for file in $_mbork_tasks_files; do
+		[[ -f $1/$file ]] || return 1
+	done
 }
 
 _mbork_tasks_dir() {
@@ -39,11 +44,12 @@ _mbork_tasks_dir() {
 
 _mbork_tasks_task_ids() {
 	local dir
+	local id_re={{ID_RE}}
 	local -a ids
 	dir=$(_mbork_tasks_dir)
 	[[ -n $dir ]] || return 1
-	ids=(${(f)"$(sed -nE 's/^\*\* [A-Z-]+ (\[#.\] )?(T[0-9]+).*/\2/p' \
-		$dir/TODO.org $dir/BACKLOG.org $dir/CLOSED.org 2>/dev/null)"})
+	ids=(${(f)"$(sed -nE "s/^\*\* [A-Z-]+ (\[#.\] )?($id_re).*/\2/p" \
+		$dir/$^_mbork_tasks_files 2>/dev/null)"})
 	_wanted -V task-ids expl 'task ID' compadd -a ids
 }
 
@@ -55,6 +61,7 @@ _mbork_tasks() {
 	local -a add_valued=({{ADD_VALUED}})
 	local -a set_fields=({{SET_FIELDS}})
 	local -a states=({{STATES}})
+	local -a priorities=({{PRIORITIES}})
 	local -a init_options=({{INIT_OPTIONS}})
 	local -a shells=({{SHELLS}})
 	local -a specs
@@ -78,7 +85,7 @@ _mbork_tasks() {
 			specs=($add_flags)
 			for option in $add_valued; do
 				case $option in
-					(--priority) specs+=("$option:priority:(A B C)") ;;
+					(--priority) specs+=("$option:priority:($priorities)") ;;
 					(--blocked-by) specs+=("$option:blocking task ID:_mbork_tasks_task_ids") ;;
 					(--body) specs+=("$option:description file:_files") ;;
 					(*) specs+=("$option:${option#--}: ") ;;

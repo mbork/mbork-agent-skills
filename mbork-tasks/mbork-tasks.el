@@ -97,6 +97,14 @@ the whole file.  The lines of a block (#+begin_src) have no colon.")
   "Stop the command with exit CODE and the message FORMAT-STRING with ARGS."
   (signal 'mbork-tasks-error (list code (apply #'format format-string args))))
 
+;; Defined with the CLI, at the end.
+(defvar mbork-tasks-commands)
+
+(defun mbork-tasks--usage-error (name)
+  "Stop the command NAME with exit 1 and its usage, from `mbork-tasks-commands'."
+  (let ((arguments (nth 2 (assoc name mbork-tasks-commands))))
+    (mbork-tasks--fail 1 "usage: mbork-tasks %s" (string-trim (concat name " " arguments)))))
+
 (defun mbork-tasks--out (format-string &rest args)
   "Print FORMAT-STRING with ARGS and a newline on stdout."
   (princ (apply #'format format-string args))
@@ -328,7 +336,12 @@ The task directory is locked meanwhile; see `mbork-tasks--lock'."
 ;; the headline), :line, :state, :priority (a character or nil), :id,
 ;; :title and :tags (the tag string or nil).
 
-(defconst mbork-tasks-heading-re "\\`\\(T[0-9]+\\)\\(?:[ \t]+\\(.*\\)\\)?\\'"
+(defconst mbork-tasks-id-re "T[0-9]+"
+  "A task ID.  Valid as an Emacs regexp and as a POSIX extended one: the
+completion scripts give it to sed -E.")
+
+(defconst mbork-tasks-heading-re
+  (concat "\\`\\(" mbork-tasks-id-re "\\)\\(?:[ \t]+\\(.*\\)\\)?\\'")
   "A task's headline text: the ID, then the title.")
 
 (defun mbork-tasks--subtree-end ()
@@ -407,7 +420,7 @@ one.  A headline with a TODO keyword or a priority is no section."
 (defun mbork-tasks--normalize-id (id)
   "ID as written in a headline: T42 from t42, T42 or 42."
   (let ((id (upcase id)))
-    (cond ((string-match-p "\\`T[0-9]+\\'" id) id)
+    (cond ((string-match-p (concat "\\`" mbork-tasks-id-re "\\'") id) id)
           ((string-match-p "\\`[0-9]+\\'" id) (concat "T" id))
           (t (mbork-tasks--fail 1 "not a task ID: %s" id)))))
 
@@ -753,11 +766,16 @@ See `mbork-tasks--check-text' for what it must not hold."
   (when (string-match-p "\n" value)
     (mbork-tasks--fail 1 "%s must be one line" what)))
 
+(defconst mbork-tasks-priorities '("A" "B" "C")
+  "The priorities, highest first, as the template's #+PRIORITIES has them.")
+
 (defun mbork-tasks--check-priority (value)
-  "VALUE as a priority character; stop unless it is A, B or C."
+  "VALUE as a priority character; stop unless it is one of the priorities.
+See `mbork-tasks-priorities'."
   (let ((value (upcase value)))
-    (unless (member value '("A" "B" "C"))
-      (mbork-tasks--fail 1 "priority %s is not A, B or C" value))
+    (unless (member value mbork-tasks-priorities)
+      (mbork-tasks--fail 1 "priority %s is not one of %s" value
+                         (string-join mbork-tasks-priorities ", ")))
     (string-to-char value)))
 
 (defun mbork-tasks--check-settable (property)
@@ -791,7 +809,13 @@ See `mbork-tasks--check-text' for what it must not hold."
        (string-join ids " ")))
     (_ value)))
 
-(defconst mbork-tasks-known-properties '("ASSIGNEE" "Effort" "SLOC" "SLOC_ACTUAL" "BLOCKED_BY")
+(defconst mbork-tasks-add-property-options
+  '(("--assignee" . "ASSIGNEE") ("--effort" . "Effort")
+    ("--sloc" . "SLOC") ("--blocked-by" . "BLOCKED_BY"))
+  "The options of `mbork-tasks add' that set a property, and the property.")
+
+(defconst mbork-tasks-known-properties
+  (append (mapcar #'cdr mbork-tasks-add-property-options) '("SLOC_ACTUAL"))
   "Properties written with the case given here, whatever case the user types.")
 
 (defun mbork-tasks--property-name (name)
@@ -1339,7 +1363,7 @@ editing the three lines by hand."
                 (mbork-tasks--parse-options args mbork-tasks-init-options))
                (project-option (cdr (assoc "--project" options))))
     (when (cdr positional)
-      (mbork-tasks--fail 1 "usage: mbork-tasks init [--project NAME] [DIR]"))
+      (mbork-tasks--usage-error "init"))
     (when project-option
       (mbork-tasks--check-one-line project-option "the project name")
       (when (string-empty-p (string-trim project-option))
@@ -1407,7 +1431,7 @@ Either may be nil; see `mbork-tasks-cmd-init'."
       (if (mbork-tasks--errors findings) 1 0))))
 
 (defconst mbork-tasks-add-options
-  '("--priority" "--assignee" "--effort" "--sloc" "--blocked-by" "--tags" "--body")
+  `("--priority" ,@(mapcar #'car mbork-tasks-add-property-options) "--tags" "--body")
   "The options of `mbork-tasks add' that take a value.")
 
 (defconst mbork-tasks-add-flags '("--todo")
@@ -1444,8 +1468,7 @@ Either may be nil; see `mbork-tasks-cmd-init'."
                                              (cons (cdr pair)
                                                    (mbork-tasks--check-property
                                                     (cdr pair) value)))))
-                                    '(("--assignee" . "ASSIGNEE") ("--effort" . "Effort")
-                                      ("--sloc" . "SLOC") ("--blocked-by" . "BLOCKED_BY"))))))
+                                    mbork-tasks-add-property-options))))
              (start (mbork-tasks--append-task
                      file
                      (concat (mbork-tasks--headline-text "TODO" priority id title tags) "\n"
@@ -1461,7 +1484,7 @@ Either may be nil; see `mbork-tasks-cmd-init'."
 (defun mbork-tasks-cmd-show (args)
   "Print a task, wherever it is, and its notes file if it has one."
   (unless (= (length args) 1)
-    (mbork-tasks--fail 1 "usage: mbork-tasks show ID"))
+    (mbork-tasks--usage-error "show"))
   (mbork-tasks--with-files
     (let* ((task (mbork-tasks--find (car args)))
            (notes (mbork-tasks--notes-file (plist-get task :id))))
@@ -1473,14 +1496,14 @@ Either may be nil; see `mbork-tasks-cmd-init'."
 (defun mbork-tasks-cmd-body (args)
   "Print the description of a task."
   (unless (= (length args) 1)
-    (mbork-tasks--fail 1 "usage: mbork-tasks body ID"))
+    (mbork-tasks--usage-error "body"))
   (mbork-tasks--with-files
     (princ (mbork-tasks--body (mbork-tasks--find (car args))))))
 
 (defun mbork-tasks-cmd-set-body (args)
   "Replace the description of a task with the contents of a file."
   (unless (= (length args) 2)
-    (mbork-tasks--fail 1 "usage: mbork-tasks set-body ID FILE"))
+    (mbork-tasks--usage-error "set-body"))
   (let ((file (expand-file-name (nth 1 args))))
     (mbork-tasks--with-files
       (mbork-tasks--require-clean)
@@ -1492,7 +1515,7 @@ Either may be nil; see `mbork-tasks-cmd-init'."
   "Set a task's title, priority, tags, SCHEDULED, DEADLINE or a property.
 An empty or missing value removes it."
   (unless (>= (length args) 2)
-    (mbork-tasks--fail 1 "usage: mbork-tasks set ID FIELD [VALUE]"))
+    (mbork-tasks--usage-error "set"))
   (let ((field (nth 1 args))
         (value (string-trim (string-join (nthcdr 2 args) " "))))
     (mbork-tasks--check-one-line value "the value")
@@ -1534,7 +1557,7 @@ An empty or missing value removes it."
 (defun mbork-tasks-cmd-state (args)
   "Move a task to another state; with no state, print where it may go."
   (unless args
-    (mbork-tasks--fail 1 "usage: mbork-tasks state ID [STATE [NOTE]]"))
+    (mbork-tasks--usage-error "state"))
   (mbork-tasks--with-files
     (let* ((task (mbork-tasks--find (car args)))
            (id (plist-get task :id))
@@ -1574,7 +1597,7 @@ An empty or missing value removes it."
 (defun mbork-tasks-cmd-promote (args)
   "Move a task from the backlog to TODO.org."
   (unless (= (length args) 1)
-    (mbork-tasks--fail 1 "usage: mbork-tasks promote ID"))
+    (mbork-tasks--usage-error "promote"))
   (mbork-tasks--with-files
     (mbork-tasks--require-clean)
     (let ((task (mbork-tasks--find (car args))))
@@ -1587,7 +1610,7 @@ An empty or missing value removes it."
 (defun mbork-tasks-cmd-demote (args)
   "Move a task from TODO.org to the backlog, back in state TODO."
   (unless (= (length args) 1)
-    (mbork-tasks--fail 1 "usage: mbork-tasks demote ID"))
+    (mbork-tasks--usage-error "demote"))
   (mbork-tasks--with-files
     (mbork-tasks--require-clean)
     (let* ((task (mbork-tasks--find (car args)))
@@ -1607,7 +1630,7 @@ An empty or missing value removes it."
 That is the tasks of TODO.org by state, the other files' counts, and
 how many lint findings there are."
   (when args
-    (mbork-tasks--fail 1 "usage: mbork-tasks status"))
+    (mbork-tasks--usage-error "status"))
   (mbork-tasks--with-files
     (let* ((tasks (mbork-tasks--all-tasks))
            (current (mbork-tasks--file-tasks "TODO.org"))
@@ -1700,7 +1723,7 @@ how many lint findings there are."
     (unless (string-match-p "\\`[1-9][0-9]*\\'" count-string)
       (mbork-tasks--fail 1 "-n needs a positive number, not %s" count-string))
     (when (cdr positional)
-      (mbork-tasks--fail 1 "usage: mbork-tasks next [-n N] [WHO]"))
+      (mbork-tasks--usage-error "next"))
     (mbork-tasks--with-files
       (let ((me (or (car positional) (mbork-tasks--identity))))
         (unless (member me (mbork-tasks--assignees))
@@ -1715,7 +1738,7 @@ how many lint findings there are."
 (defun mbork-tasks-cmd-wrap (args)
   "Make a file the Current of a task's notes, keeping the old one in History."
   (unless (= (length args) 2)
-    (mbork-tasks--fail 1 "usage: mbork-tasks wrap ID FILE"))
+    (mbork-tasks--usage-error "wrap"))
   (let ((file (expand-file-name (nth 1 args))))
     (mbork-tasks--with-files
       (mbork-tasks--require-clean)
@@ -1733,7 +1756,7 @@ how many lint findings there are."
   "Print a task and the Current of its notes.
 The task is the one given, or else the one the caller wrapped last."
   (when (cdr args)
-    (mbork-tasks--fail 1 "usage: mbork-tasks resume [ID]"))
+    (mbork-tasks--usage-error "resume"))
   (mbork-tasks--with-files
     (let* ((id (if args
                    (mbork-tasks--normalize-id (car args))
@@ -1751,7 +1774,7 @@ The task is the one given, or else the one the caller wrapped last."
             (princ (nth 2 notes)))
         (mbork-tasks--out "\nNo notes yet.")))))
 
-(defconst mbork-tasks-duplicate-re "\\`T[0-9]+ is also at "
+(defconst mbork-tasks-duplicate-re (concat "\\`" mbork-tasks-id-re " is also at ")
   "The message of the lint's error about a duplicated ID.")
 
 (defun mbork-tasks-cmd-renumber (args)
@@ -1759,7 +1782,7 @@ The task is the one given, or else the one the caller wrapped last."
 When several tasks share the ID given, the one added last gets the new
 ID."
   (unless (<= 1 (length args) 2)
-    (mbork-tasks--fail 1 "usage: mbork-tasks renumber ID [NEW-ID]"))
+    (mbork-tasks--usage-error "renumber"))
   (mbork-tasks--with-files
     (mbork-tasks--require-clean mbork-tasks-duplicate-re)
     (let* ((old (mbork-tasks--normalize-id (car args)))
@@ -1829,8 +1852,6 @@ under RCS, a deleted file keeps its history."
 (defconst mbork-tasks-help-described "help:print the list of commands"
   "The help command, as zsh's completion describes it.")
 
-;; Defined with the CLI, below.
-(defvar mbork-tasks-commands)
 
 (defun mbork-tasks--completion-lists ()
   "The lists the completion script completes from: (PLACEHOLDER . WORDS).
@@ -1846,6 +1867,9 @@ falls out of step with them."
           (cons "{{ADD_VALUED}}" mbork-tasks-add-options)
           (cons "{{SET_FIELDS}}" (append mbork-tasks-set-fields mbork-tasks-known-properties))
           (cons "{{STATES}}" (mapcar #'car mbork-tasks-transitions))
+          (cons "{{PRIORITIES}}" mbork-tasks-priorities)
+          (cons "{{FILES}}" mbork-tasks-file-names)
+          (cons "{{ID_RE}}" (list mbork-tasks-id-re))
           (cons "{{SHELLS}}" mbork-tasks-completion-shells))))
 
 (defun mbork-tasks--zsh-quote (word)
@@ -1854,12 +1878,12 @@ falls out of step with them."
 
 (defun mbork-tasks-cmd-completion (args)
   "Print the shell completion script, its lists filled in from the code.
-In the bash script, the placeholders sit inside quotes already and the
-words hold no special characters, so they go in as they are; in the
-zsh one, they are array elements, and each word is quoted."
+In the bash script, the placeholders sit inside single quotes or are
+plain words, and the words hold no character special there, so they go
+in as they are; in the zsh one, they are array elements, and each word
+is quoted."
   (unless (and (= (length args) 1) (member (car args) mbork-tasks-completion-shells))
-    (mbork-tasks--fail 1 "usage: mbork-tasks completion %s"
-                       (string-join mbork-tasks-completion-shells "|")))
+    (mbork-tasks--usage-error "completion"))
   (let* ((shell (car args))
          (quote-flag (equal shell "zsh"))
          (path (expand-file-name (concat "completion." shell) mbork-tasks-directory))
@@ -1872,7 +1896,7 @@ zsh one, they are array elements, and each word is quoted."
 ;;;; The CLI
 
 (defconst mbork-tasks-commands
-  '(("init" mbork-tasks-cmd-init "[--project NAME] [DIR]" "create the three task files")
+  `(("init" mbork-tasks-cmd-init "[--project NAME] [DIR]" "create the three task files")
     ("add" mbork-tasks-cmd-add "[OPTIONS] TITLE"
      "add a task to the backlog (--todo: to TODO.org)")
     ("show" mbork-tasks-cmd-show "ID" "print a task, wherever it is")
@@ -1893,7 +1917,8 @@ zsh one, they are array elements, and each word is quoted."
     ("commit" mbork-tasks-cmd-commit "[MESSAGE]" "lint, then commit hand edits")
     ("renumber" mbork-tasks-cmd-renumber "ID [NEW-ID]"
      "give a task (of a duplicate: the newer) a new ID")
-    ("completion" mbork-tasks-cmd-completion "bash|zsh" "print the shell completion script"))
+    ("completion" mbork-tasks-cmd-completion ,(string-join mbork-tasks-completion-shells "|")
+     "print the shell completion script"))
   "The commands: (NAME FUNCTION ARGUMENTS SUMMARY).")
 
 (defun mbork-tasks--usage ()

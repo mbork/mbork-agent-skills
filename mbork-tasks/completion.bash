@@ -15,7 +15,10 @@
 # tasks/ in the single *.local directory at that root (find's * matches a
 # leading dot, so .local counts).
 _mbork_tasks_has_files() {
-	[[ -f $1/TODO.org && -f $1/BACKLOG.org && -f $1/CLOSED.org ]]
+	local file
+	for file in {{FILES}}; do
+		[[ -f $1/$file ]] || return 1
+	done
 }
 
 _mbork_tasks_dir() {
@@ -36,11 +39,14 @@ _mbork_tasks_dir() {
 }
 
 _mbork_tasks_ids() {
-	local dir
+	local dir file
+	local -a paths
 	dir=$(_mbork_tasks_dir)
 	[[ -n $dir ]] || return 0
-	sed -nE 's/^\*\* [A-Z-]+ (\[#.\] )?(T[0-9]+).*/\2/p' \
-		"$dir/TODO.org" "$dir/BACKLOG.org" "$dir/CLOSED.org" 2>/dev/null
+	for file in {{FILES}}; do
+		paths+=("$dir/$file")
+	done
+	sed -nE 's/^\*\* [A-Z-]+ (\[#.\] )?({{ID_RE}}).*/\2/p' "${paths[@]}" 2>/dev/null
 }
 
 # * Completing
@@ -70,7 +76,7 @@ _mbork_tasks() {
 		add)
 			case $prev in
 				--body) _mbork_tasks_reply -f -- "$cur" ;;
-				--priority) _mbork_tasks_reply -W 'A B C' -- "$cur" ;;
+				--priority) _mbork_tasks_reply -W '{{PRIORITIES}}' -- "$cur" ;;
 				--blocked-by) _mbork_tasks_reply -W "$(_mbork_tasks_ids)" -- "$cur" ;;
 				--assignee | --effort | --sloc | --tags) COMPREPLY=() ;;
 				*) _mbork_tasks_reply -W '{{ADD_OPTIONS}}' -- "$cur" ;;

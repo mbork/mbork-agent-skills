@@ -804,6 +804,7 @@ The script is the one `mbork-tasks completion bash' prints."
     (should (equal (mbork-tasks-test--complete "add" "--t") '("--todo" "--tags")))
     (should (equal (mbork-tasks-test--complete "set" "T1" "SL") '("SLOC" "SLOC_ACTUAL")))
     (should (equal (mbork-tasks-test--complete "ren") '("renumber")))
+    (should (equal (mbork-tasks-test--complete "add" "--priority" "") '("A" "B" "C")))
     (let ((script (mbork-tasks-test--ok "completion" "bash")))
       (should (string-match-p "complete -F _mbork_tasks mbork-tasks" script))
       (should-not (string-match-p "{{" script)))
@@ -839,7 +840,18 @@ compinit, without bashcompinit; completion-test.zsh drives the shell."
                    '("T1" "T2")))
     (should (equal (mbork-tasks-test--zsh-complete "mbork-tasks state T1 IN") '("IN-REVIEW")))
     (should (equal (mbork-tasks-test--zsh-complete "mbork-tasks set T1 SL")
-                   '("SLOC" "SLOC_ACTUAL")))))
+                   '("SLOC" "SLOC_ACTUAL")))
+    (should (equal (mbork-tasks-test--zsh-complete "mbork-tasks add --priority ")
+                   '("A" "B" "C")))))
+
+(ert-deftest mbork-tasks-test-usage ()
+  (mbork-tasks-test--in-dir
+    (dolist (case '(("show" "usage: mbork-tasks show ID")
+                    ("init" "usage: mbork-tasks init [--project NAME] [DIR]")
+                    ("completion" "usage: mbork-tasks completion bash|zsh")))
+      (let ((result (mbork-tasks-test--run (car case) "1" "2" "3")))
+        (should (equal (car result) 1))
+        (should (string-match-p (regexp-quote (cadr case)) mbork-tasks-test--stderr))))))
 
 ;;;; The CLI
 
