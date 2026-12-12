@@ -318,13 +318,16 @@ delete the lock the faster one has just taken.  So the lock is first
 renamed to a name of this process's own, which is atomic: only one of
 them gets the stale lock.  The other gets the new one, and puts it back.
 Should a third command take the lock in that moment, a write can still
-be lost; that needs three commands at once and a stale lock."
+be lost; that needs three commands at once and a stale lock.  Should
+the new lock's owner finish in that moment, its lock comes back after
+it has gone: stale, so the next command breaks it.  Anything at LOCK
+but a symlink is no lock, and is not put back."
   (let ((mine (format "%s.%d" lock (emacs-pid))))
     (condition-case nil
         (progn
           (rename-file lock mine t)
           (let ((target (file-symlink-p mine)))
-            (unless (equal target owner)
+            (when (and target (not (equal target owner)))
               (condition-case nil
                   (make-symbolic-link target lock)
                 (file-already-exists nil)))

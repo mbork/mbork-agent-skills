@@ -178,6 +178,10 @@ An empty match, such as \"\\\\'\" for the end, is replaced once."
         (should-not (file-symlink-p lock))
         ;; Gone already, renamed by another command: nothing to do.
         (mbork-tasks--break-stale-lock lock stale)
+        ;; A plain file in its place is no lock: removed, not put back.
+        (with-temp-file lock (insert "junk\n"))
+        (mbork-tasks--break-stale-lock lock stale)
+        (should-not (file-exists-p lock))
         (should-not (directory-files dir nil "\\.lock\\."))))))
 
 ;;;; Lint
