@@ -194,6 +194,24 @@ match at all is an error: the test would check nothing."
         (should (file-directory-p lock))
         (should (equal (car (mbork-tasks-test--run "add" "Three")) 2))
         (delete-directory lock)
+        ;; A lock taken while the file is away: the lock stays, and the
+        ;; file stays at the fresh name.
+        (let ((away (concat lock ".away"))
+              (rename (symbol-function 'rename-file))
+              (first-flag t))
+          (with-temp-file lock (insert "junk\n"))
+          (cl-letf (((symbol-function 'make-temp-name) (lambda (_prefix) away))
+                    ((symbol-function 'rename-file)
+                     (lambda (from to &optional ok-if-already-exists)
+                       (funcall rename from to ok-if-already-exists)
+                       (when first-flag
+                         (setq first-flag nil)
+                         (make-symbolic-link fresh lock)))))
+            (mbork-tasks--break-stale-lock lock stale))
+          (should (equal (file-symlink-p lock) fresh))
+          (should (equal (mbork-tasks--file-string away) "junk\n"))
+          (delete-file away)
+          (delete-file lock))
         ;; A file already at the fresh name the rename picks is not
         ;; overwritten: the rename refuses, and the stale lock stays.
         (let ((kept (concat lock ".kept")))
