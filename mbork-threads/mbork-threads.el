@@ -17,7 +17,8 @@
 ;;   they apply; C-c r ? describes every key.
 ;;
 ;; - The loop in any discussion file (the files under mbork.local/):
-;;   C-c r n jumps to the next thread waiting on you (TO-MBORK); C-c r r
+;;   C-c r n jumps to the next thread waiting on you (TO-MBORK), folding
+;;   its oldest entries so that it fits the window; C-c r r
 ;;   replies in the thread at point and flips it to TO-CLAUDE, C-c r x
 ;;   closes it when you agree; C-c r q asks a new question, in the file
 ;;   or, from a source buffer, about point.  When done, C-c r g saves the

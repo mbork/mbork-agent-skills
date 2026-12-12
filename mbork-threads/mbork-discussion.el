@@ -145,10 +145,11 @@ after any thread under the headline."
   "Author of the last entry in the body of the headline at point, or nil."
   (save-excursion
     (org-back-to-heading t)
-    (let ((end (mbork-discussion--body-end)) author)
-      (while (re-search-forward mbork-discussion-entry-re end t)
-        (setq author (match-string 1)))
-      author)))
+    (let ((last-entry (car (last (mbork-discussion--entries (point))))))
+      (when last-entry
+        (goto-char last-entry)
+        (looking-at mbork-discussion-entry-re)
+        (match-string 1)))))
 
 (defun mbork-discussion--map-headlines (pred)
   "Markers of all headlines for which PRED, called on the headline, is non-nil."
@@ -186,11 +187,51 @@ after any thread under the headline."
     (or (seq-find (lambda (m) (> m from)) markers)
         (car markers))))
 
+(defun mbork-discussion--entries (thread)
+  "Starts of the entries in THREAD's own body, oldest first."
+  (org-with-point-at thread
+    (let ((end (mbork-discussion--body-end)) acc)
+      (forward-line 1)
+      (while (re-search-forward mbork-discussion-entry-re end t)
+        (push (match-beginning 0) acc))
+      (nreverse acc))))
+
+(defun mbork-discussion--thread-lines (thread)
+  "Screen lines THREAD's subtree takes in the selected window, as now folded.
+They run up to the next headline, so the blank lines before it count: a
+thread that fits shows a blank line below it, the sign that it is whole."
+  (org-with-point-at thread
+    (count-screen-lines thread (save-excursion (org-end-of-subtree t t) (point)))))
+
+(defun mbork-discussion--fold-to-fit (thread height)
+  "Fold THREAD's entries, oldest first, until it fits in HEIGHT screen lines.
+The last two entries stay unfolded, even when the thread does not fit."
+  (org-with-point-at thread
+    (let ((entries (butlast (mbork-discussion--entries thread) 2)))
+      (while (and entries
+                  (> (mbork-discussion--thread-lines thread) height))
+        (goto-char (pop entries))
+        (org-list-set-item-visibility (point) (org-list-struct) 'folded)))))
+
+(defun mbork-discussion--scroll-margin (height)
+  "The scroll margin Emacs keeps at the top of a window HEIGHT lines high.
+`scroll-margin', clamped as redisplay clamps it: by `maximum-scroll-margin'
+of the height, and to less than half the window."
+  (let ((ratio (max 0.0 (min 0.5 maximum-scroll-margin))))
+    (max 0 (min scroll-margin (/ (1- height) 2) (floor (* ratio height))))))
+
 (defun mbork-discussion--open-thread (thread)
-  "Show THREAD's subtree with its context, and echo its headline."
+  "Show THREAD's subtree with its context, and echo its headline.
+Old entries are folded so that the thread fits in the window, its headline
+at the top (below the scroll margin)."
   (goto-char thread)
   (org-fold-show-context 'link-search)
   (org-fold-show-subtree)
+  (when (eq (window-buffer) (current-buffer))
+    (let ((height (window-body-height)))
+      (mbork-discussion--fold-to-fit
+       thread (- height (mbork-discussion--scroll-margin height))))
+    (recenter 0))
   (message "%s" (mbork-discussion--headline-text thread)))
 
 ;;;; Links in the file
