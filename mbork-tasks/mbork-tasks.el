@@ -79,8 +79,8 @@
   "\\`\\[[0-9]\\{4\\}-[0-9][0-9]-[0-9][0-9] [A-Za-z]+\\( [0-9][0-9]:[0-9][0-9]\\)?\\]\\'"
   "A whole inactive Org timestamp, with or without a time.")
 
-(defconst mbork-tasks-keyword-line-re "^[ \t]*#\\+[[:alnum:]_-]+:"
-  "A #+KEYWORD: line.
+(defconst mbork-tasks-keyword-line-re "^[ \t]*#\\+\\([[:alnum:]_-]+\\):"
+  "A #+KEYWORD: line, with the keyword as group 1.
 Org reads in-buffer settings (#+TODO:, #+PROPERTY:, #+SETUPFILE: ...)
 from such lines anywhere in a file, so one inside a task would change
 the whole file.  The lines of a block (#+begin_src) have no colon.")
@@ -214,19 +214,45 @@ is stale."
     (mbork-tasks--fail 2 "%s: unsaved changes (an Emacs lock or autosave file exists); %s"
                        (file-relative-name file) "save it first")))
 
+(defconst mbork-tasks-file-keywords '("TITLE" "STARTUP" "TODO" "PRIORITIES" "PROPERTY" "COLUMNS")
+  "The settings a task file may hold: the template's.
+Any other stops every command before Org reads the file, as Org follows
+#+SETUPFILE: when it sets up the buffer, reading another file or
+fetching a URL.")
+
+(defun mbork-tasks--check-settings (path)
+  "Stop unless the current buffer, PATH's text, holds only allowed settings.
+See `mbork-tasks-file-keywords'.  The text is not in Org mode yet."
+  (save-excursion
+    (goto-char (point-min))
+    (let ((case-fold-search t))
+      (while (re-search-forward mbork-tasks-keyword-line-re nil t)
+        (let ((keyword (upcase (match-string 1))))
+          (unless (member keyword mbork-tasks-file-keywords)
+            (mbork-tasks--fail 1 "%s:%d: #+%s: is not a setting of a task file; remove it"
+                               (file-relative-name path) (line-number-at-pos) keyword)))))))
+
 (defun mbork-tasks--read-file (path)
-  "A new Org buffer holding the contents of PATH."
+  "A new Org buffer holding the contents of PATH.
+Stop, leaving no buffer behind, when PATH holds a setting not allowed;
+see `mbork-tasks--check-settings'."
   (mbork-tasks--check-unlocked path)
   (let ((buffer (generate-new-buffer
-                 (format " *mbork-tasks %s*" (file-name-nondirectory path)))))
-    (with-current-buffer buffer
-      (when (file-exists-p path)
-        (let ((coding-system-for-read 'utf-8))
-          (insert-file-contents path)))
-      (let ((org-inhibit-startup t))
-        (delay-mode-hooks (org-mode)))
-      (setq mbork-tasks--path path)
-      (set-buffer-modified-p nil))
+                 (format " *mbork-tasks %s*" (file-name-nondirectory path))))
+        (done-flag nil))
+    (unwind-protect
+        (with-current-buffer buffer
+          (when (file-exists-p path)
+            (let ((coding-system-for-read 'utf-8))
+              (insert-file-contents path)))
+          (mbork-tasks--check-settings path)
+          (let ((org-inhibit-startup t))
+            (delay-mode-hooks (org-mode)))
+          (setq mbork-tasks--path path)
+          (set-buffer-modified-p nil)
+          (setq done-flag t))
+      (unless done-flag
+        (kill-buffer buffer)))
     buffer))
 
 (defmacro mbork-tasks--with-file-buffer (path &rest body)
@@ -622,29 +648,6 @@ Org reads as settings of the whole file."
                  findings))))
       (seq-sort-by #'cadr #'< findings))))
 
-(defconst mbork-tasks-file-keywords '("TITLE" "STARTUP" "TODO" "PRIORITIES" "PROPERTY" "COLUMNS")
-  "The settings a task file may hold, outside * Tasks: the template's.
-Any other is refused, as #+SETUPFILE: or #+INCLUDE: would have every
-command read another file, or fetch a URL.")
-
-(defun mbork-tasks--lint-settings (file)
-  "Findings about #+KEYWORD: lines outside FILE's * Tasks not allowed there.
-See `mbork-tasks-file-keywords'; * Tasks has its own check."
-  (with-current-buffer (mbork-tasks--buffer file)
-    (let ((tasks (mbork-tasks--section-bounds "Tasks"))
-          (case-fold-search t)
-          findings)
-      (org-with-wide-buffer
-       (goto-char (point-min))
-       (while (re-search-forward "^[ \t]*#\\+\\([[:alnum:]_-]+\\):" nil t)
-         (let ((keyword (upcase (match-string 1))))
-           (unless (or (member keyword mbork-tasks-file-keywords)
-                       (and tasks (<= (car tasks) (point) (cdr tasks))))
-             (push (mbork-tasks--finding file (line-number-at-pos) 'error
-                                         "#+%s: is not a setting of a task file" keyword)
-                   findings)))))
-      (nreverse findings))))
-
 (defun mbork-tasks--lint-task (task team ids)
   "Findings about TASK, given the TEAM's handles and all task IDS."
   (let* ((file (plist-get task :file))
@@ -724,8 +727,7 @@ See `mbork-tasks-file-keywords'; * Tasks has its own check."
     (dolist (file mbork-tasks-file-names)
       (setq findings (append findings
                              (mbork-tasks--lint-structure file)
-                             (mbork-tasks--lint-tasks-section file)
-                             (mbork-tasks--lint-settings file))))
+                             (mbork-tasks--lint-tasks-section file))))
     (unless team
       (push (mbork-tasks--finding "TODO.org" 1 'error "ASSIGNEE_ALL lists nobody") findings))
     (dolist (task tasks)

@@ -207,15 +207,16 @@ An empty match, such as \"\\\\'\" for the end, is replaced once."
     (mbork-tasks-test--edit-file "CLOSED.org" "WIP_K 3" "WIP_K 4")
     (should (string-match-p "Config differs" (cadr (mbork-tasks-test--run "lint"))))))
 
-(ert-deftest mbork-tasks-test-lint-settings ()
+(ert-deftest mbork-tasks-test-foreign-settings ()
   (mbork-tasks-test--in-dir
-    (dolist (name mbork-tasks-file-names)
-      (mbork-tasks-test--edit-file name "\\'" "#+SETUPFILE: elsewhere.org\n"))
-    (let ((result (mbork-tasks-test--run "lint")))
-      (should (equal (car result) 1))
-      (should (string-match-p "#\\+SETUPFILE: is not a setting of a task file"
-                              (cadr result)))
-      (should-not (string-match-p "TITLE\\|STARTUP\\|PROPERTY" (cadr result))))))
+    ;; Refused before Org reads the file, by every command, read-only
+    ;; ones too; the template's own settings pass.
+    (mbork-tasks-test--edit-file "BACKLOG.org" "\\'" "#+setupfile: elsewhere.org\n")
+    (dolist (command '("lint" "status"))
+      (should (equal (car (mbork-tasks-test--run command)) 1))
+      (should (string-match-p
+               "BACKLOG.org:[0-9]+: #\\+SETUPFILE: is not a setting of a task file"
+               mbork-tasks-test--stderr)))))
 
 (ert-deftest mbork-tasks-test-lint-keyword-on-section ()
   (mbork-tasks-test--in-dir
