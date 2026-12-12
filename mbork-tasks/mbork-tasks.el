@@ -229,6 +229,17 @@ is stale."
       (set-buffer-modified-p nil))
     buffer))
 
+(defmacro mbork-tasks--with-file-buffer (path &rest body)
+  "Run BODY in a buffer read from PATH, as `mbork-tasks--read-file' reads it.
+The buffer is killed afterwards, whatever happens."
+  (declare (indent 1) (debug t))
+  (let ((buffer (make-symbol "buffer")))
+    `(let ((,buffer (mbork-tasks--read-file ,path)))
+       (unwind-protect
+           (with-current-buffer ,buffer
+             ,@body)
+         (kill-buffer ,buffer)))))
+
 (defun mbork-tasks--write-buffer (&optional path)
   "Write the current buffer to PATH, by default its task file."
   (let ((coding-system-for-write 'utf-8-unix))
@@ -983,6 +994,24 @@ over the WIP limit."
 ;; committed: a commit there would land in the middle of someone's work.
 ;; Nothing is ever pulled or pushed.
 
+(defun mbork-tasks--call (program &rest args)
+  "Run PROGRAM with ARGS; return nil on success.
+On failure, return its output, or why it could not run."
+  (with-temp-buffer
+    (condition-case err
+        (unless (eq 0 (apply #'call-process program nil t nil args))
+          (string-trim (buffer-string)))
+      (file-missing (error-message-string err)))))
+
+(defun mbork-tasks--git (&rest args)
+  "Run git with ARGS in `default-directory'; return its output.
+Return nil when it fails, or when there is no git to run."
+  (with-temp-buffer
+    (condition-case nil
+        (when (eq 0 (apply #'call-process "git" nil '(t nil) nil args))
+          (string-trim (buffer-string)))
+      (file-missing nil))))
+
 (defun mbork-tasks--git-top-p (dir)
   "Non-nil when DIR is the top of a Git work tree."
   (let* ((default-directory dir)
@@ -993,15 +1022,6 @@ over the WIP limit."
   "The version control of the task directory DIR: `rcs', `git' or nil."
   (cond ((file-directory-p (expand-file-name "RCS" dir)) 'rcs)
         ((mbork-tasks--git-top-p dir) 'git)))
-
-(defun mbork-tasks--call (program &rest args)
-  "Run PROGRAM with ARGS; return nil on success.
-On failure, return its output, or why it could not run."
-  (with-temp-buffer
-    (condition-case err
-        (unless (eq 0 (apply #'call-process program nil t nil args))
-          (string-trim (buffer-string)))
-      (file-missing (error-message-string err)))))
 
 (defun mbork-tasks--rcs-ci (path message)
   "Check PATH in to RCS with MESSAGE, keeping it locked and editable.
@@ -1026,22 +1046,18 @@ Return non-nil when a commit was made: not when PATHS are unchanged, nor
 when Git failed."
   (let* ((default-directory dir)
          (relative (mapcar (lambda (path) (file-relative-name path dir)) paths))
-         (failure (apply #'mbork-tasks--call "git" "add" "--all" "--" relative)))
-    (cond
-     (failure
-      (mbork-tasks--err "warning: Git commit failed: %s" failure)
-      nil)
-     ;; git diff --quiet succeeds when there is nothing to commit.
-     ((null (apply #'mbork-tasks--call "git" "diff" "--cached" "--quiet" "--" relative))
-      nil)
-     (t
-      (let ((failure (apply #'mbork-tasks--call "git" "commit" "--quiet" "--only"
-                            "-m" message "--" relative)))
-        (if failure
-            (progn
-              (mbork-tasks--err "warning: Git commit failed: %s" failure)
-              nil)
-          t))))))
+         (failure (apply #'mbork-tasks--call "git" "add" "--all" "--" relative))
+         ;; git diff --quiet fails when there is something to commit.
+         (changed-flag (and (not failure)
+                            (apply #'mbork-tasks--call "git" "diff" "--cached" "--quiet"
+                                   "--" relative)
+                            t)))
+    (when changed-flag
+      (setq failure (apply #'mbork-tasks--call "git" "commit" "--quiet" "--only"
+                           "-m" message "--" relative)))
+    (when failure
+      (mbork-tasks--err "warning: Git commit failed: %s" failure))
+    (and changed-flag (not failure))))
 
 (defun mbork-tasks--commit (paths message &optional dir)
   "Commit PATHS of the task directory DIR (the current one) with MESSAGE.
@@ -1109,6 +1125,11 @@ The line is the one Org writes itself, newest first; Org writes it from
                          (split-string (string-trim note) "\n") "\n")))
     (insert "\n")))
 
+(defun mbork-tasks--subtree-text (task)
+  "The whole Org text of TASK."
+  (mbork-tasks--at task
+    (buffer-substring-no-properties (point) (mbork-tasks--subtree-end))))
+
 (defun mbork-tasks--move (task target)
   "Move TASK to the end of the * Tasks section of the file TARGET.
 Return the task as it is after the move."
@@ -1120,15 +1141,6 @@ Return the task as it is after the move."
         (save-excursion
           (goto-char start)
           (mbork-tasks--task-at-point target))))))
-
-(defun mbork-tasks--git (&rest args)
-  "Run git with ARGS in `default-directory'; return its output.
-Return nil when it fails, or when there is no git to run."
-  (with-temp-buffer
-    (condition-case nil
-        (when (eq 0 (apply #'call-process "git" nil '(t nil) nil args))
-          (string-trim (buffer-string)))
-      (file-missing nil))))
 
 (defun mbork-tasks--task-branch-p (branch id)
   "Non-nil when BRANCH is named after the task ID.
@@ -1275,6 +1287,12 @@ The columns: ID, state, priority, assignee, title."
           (or (mbork-tasks--prop task "ASSIGNEE") "-")
           (plist-get task :title)))
 
+(defconst mbork-tasks-state-line-re
+  (concat "- State \"\\([^\"]+\\)\" +from \"\\([^\"]*\\)\" +"
+          "\\[[^]]+\\]\\( \\\\\\\\\\)?$")
+  "A LOGBOOK line of a state change, from its dash: the new state, the
+old one, and the backslashes that say a note follows.")
+
 (defun mbork-tasks--last-log (task)
   "The newest state change in TASK's LOGBOOK: (NEW OLD NOTE), or nil.
 NOTE is nil when the entry has none.  The newest is the first State
@@ -1284,13 +1302,10 @@ CLOCK lines on top too."
     (let ((end (mbork-tasks--subtree-end)))
       (when (re-search-forward "^[ \t]*:LOGBOOK:[ \t]*$" end t)
         (when (re-search-forward
-               (concat "^\\(?:[ \t]*:END:[ \t]*$\\|"
-                       "- State \"\\([^\"]+\\)\" +from \"\\([^\"]*\\)\" +"
-                       "\\[[^]]+\\]\\( \\\\\\\\\\)?$\\)")
+               (concat "^\\(?:[ \t]*:END:[ \t]*$\\|" mbork-tasks-state-line-re "\\)")
                end t)
           (goto-char (match-beginning 0)))
-        (when (looking-at (concat "^- State \"\\([^\"]+\\)\" +from \"\\([^\"]*\\)\" +"
-                                  "\\[[^]]+\\]\\( \\\\\\\\\\)?$"))
+        (when (looking-at (concat "^" mbork-tasks-state-line-re))
           (let ((new (match-string-no-properties 1))
                 (old (match-string-no-properties 2))
                 (note-flag (match-beginning 3))
@@ -1309,15 +1324,6 @@ CLOCK lines on top too."
                           (mbork-tasks--tasks-with-id id tasks)))
               (mbork-tasks--blockers task)))
 
-(defun mbork-tasks--subtree-text (task)
-  "The whole Org text of TASK."
-  (mbork-tasks--at task
-    (buffer-substring-no-properties (point) (mbork-tasks--subtree-end))))
-
-(defun mbork-tasks--notes-file (id)
-  "The notes file of the task ID."
-  (expand-file-name (concat "notes/" id ".org") mbork-tasks--dir))
-
 ;;;; Notes
 
 ;; A task's notes file, notes/<ID>.org, has two sections.  * Current is
@@ -1325,6 +1331,10 @@ CLOCK lines on top too."
 ;; with WRAPPED and WRAPPED_BY saying when and by whom it was written; each
 ;; wrap replaces it.  * History holds every earlier Current, newest first,
 ;; under a headline with its stamp and author.
+
+(defun mbork-tasks--notes-file (id)
+  "The notes file of the task ID."
+  (expand-file-name (concat "notes/" id ".org") mbork-tasks--dir))
 
 (defun mbork-tasks--notes-skeleton (task)
   "The text of a new notes file for TASK."
@@ -1347,49 +1357,43 @@ STAMP and AUTHOR are nil when Current was never written."
 
 (defun mbork-tasks--wrap-notes (task text me)
   "Make TEXT the Current of TASK's notes, by ME; keep the old one in History."
-  (let* ((path (mbork-tasks--notes-file (plist-get task :id)))
-         (buffer (mbork-tasks--read-file path)))
-    (unwind-protect
-        (with-current-buffer buffer
-          (when (= (buffer-size) 0)
-            (insert (mbork-tasks--notes-skeleton task))
-            (org-mode))
-          (pcase-let ((`(,stamp ,author ,old) (or (mbork-tasks--notes-current)
-                                                  (mbork-tasks--fail 1 "%s has no * Current"
-                                                                     path))))
-            ;; A Current written by hand, with no WRAPPED stamp, is kept
-            ;; too, under a ? for the stamp.
-            (when (or stamp (not (string-blank-p old)))
-              (let ((history (or (mbork-tasks--section-bounds "History")
-                                 (mbork-tasks--fail 1 "%s has no * History" path))))
-                (goto-char (car history))
-                (forward-line 1)
-                ;; * History as the last line, with no newline after it.
-                (unless (bolp)
-                  (insert "\n"))
-                (insert "** " (or stamp "?") " " (or author "?") "\n" old)
-                (unless (bolp)
-                  (insert "\n")))))
-          (let ((current (mbork-tasks--section-bounds "Current")))
-            (delete-region (car current) (cdr current))
-            (goto-char (car current))
-            (insert "* Current\n"
-                    (mbork-tasks--property-drawer `(("WRAPPED" . ,(mbork-tasks--stamp))
-                                                    ("WRAPPED_BY" . ,me)))
-                    text))
-          (make-directory (file-name-directory path) t)
-          (mbork-tasks--write-buffer)
-          (push path mbork-tasks--written))
-      (kill-buffer buffer))))
+  (let ((path (mbork-tasks--notes-file (plist-get task :id))))
+    (mbork-tasks--with-file-buffer path
+      (when (= (buffer-size) 0)
+        (insert (mbork-tasks--notes-skeleton task))
+        (org-mode))
+      (pcase-let ((`(,stamp ,author ,old) (or (mbork-tasks--notes-current)
+                                              (mbork-tasks--fail 1 "%s has no * Current"
+                                                                 path))))
+        ;; A Current written by hand, with no WRAPPED stamp, is kept
+        ;; too, under a ? for the stamp.
+        (when (or stamp (not (string-blank-p old)))
+          (let ((history (or (mbork-tasks--section-bounds "History")
+                             (mbork-tasks--fail 1 "%s has no * History" path))))
+            (goto-char (car history))
+            (forward-line 1)
+            ;; * History as the last line, with no newline after it.
+            (unless (bolp)
+              (insert "\n"))
+            (insert "** " (or stamp "?") " " (or author "?") "\n" old)
+            (unless (bolp)
+              (insert "\n")))))
+      (let ((current (mbork-tasks--section-bounds "Current")))
+        (delete-region (car current) (cdr current))
+        (goto-char (car current))
+        (insert "* Current\n"
+                (mbork-tasks--property-drawer `(("WRAPPED" . ,(mbork-tasks--stamp))
+                                                ("WRAPPED_BY" . ,me)))
+                text))
+      (make-directory (file-name-directory path) t)
+      (mbork-tasks--write-buffer)
+      (push path mbork-tasks--written))))
 
 (defun mbork-tasks--read-notes (path)
   "The Current of the notes file PATH: (STAMP AUTHOR TEXT), or nil."
   (when (file-exists-p path)
-    (let ((buffer (mbork-tasks--read-file path)))
-      (unwind-protect
-          (with-current-buffer buffer
-            (mbork-tasks--notes-current))
-        (kill-buffer buffer)))))
+    (mbork-tasks--with-file-buffer path
+      (mbork-tasks--notes-current))))
 
 (defun mbork-tasks--notes-files ()
   "The notes files of the task directory."
@@ -1628,19 +1632,20 @@ An empty or missing value removes it."
   (mbork-tasks--with-files
     (let* ((task (mbork-tasks--find (car args)))
            (id (plist-get task :id))
-           (old (plist-get task :state)))
+           (old (plist-get task :state))
+           (targets (mbork-tasks--targets old)))
       (if (null (cdr args))
           (mbork-tasks--out "%s %s -> %s" id old
-                            (if (mbork-tasks--targets old)
+                            (if targets
                                 (mapconcat (lambda (new)
                                              (if (mbork-tasks--note-required-p old new)
                                                  (concat new " (note)")
                                                new))
-                                           (mbork-tasks--targets old) ", ")
+                                           targets ", ")
                               "nothing"))
         (let* ((new (upcase (nth 1 args)))
-               (note (string-trim (string-join (nthcdr 2 args) " ")))
-               (note (unless (string-empty-p note) note)))
+               (note-text (string-trim (string-join (nthcdr 2 args) " ")))
+               (note (unless (string-empty-p note-text) note-text)))
           (when note
             (mbork-tasks--check-text note "the note" "a LOGBOOK"))
           (unless (assoc new mbork-tasks-transitions)
@@ -1648,12 +1653,10 @@ An empty or missing value removes it."
                                (string-join (mapcar #'car mbork-tasks-transitions) ", ")))
           (when (equal new old)
             (mbork-tasks--fail 1 "%s is %s already" id old))
-          (unless (member new (mbork-tasks--targets old))
+          (unless (member new targets)
             (mbork-tasks--fail 1 "%s cannot go from %s to %s; from %s it may go to %s"
                                id old new old
-                               (if (mbork-tasks--targets old)
-                                   (string-join (mbork-tasks--targets old) ", ")
-                                 "nothing")))
+                               (if targets (string-join targets ", ") "nothing")))
           (when (and (mbork-tasks--note-required-p old new) (null note))
             (mbork-tasks--fail 1 "%s from %s needs a note: mbork-tasks state %s %s NOTE"
                                new old id new))
