@@ -398,8 +398,8 @@ The task directory is locked meanwhile; see `mbork-tasks--lock'."
 ;; :title and :tags (the tag string or nil).
 
 (defconst mbork-tasks-id-re "T[0-9]+"
-  "A task ID.  Valid as an Emacs regexp and as a POSIX extended one: the
-completion scripts give it to sed -E.")
+  "A task ID, as a regexp valid in Emacs and in POSIX ERE.
+The completion scripts give it to sed -E.")
 
 (defconst mbork-tasks-heading-re
   (concat "\\`\\(" mbork-tasks-id-re "\\)\\(?:[ \t]+\\(.*\\)\\)?\\'")
@@ -1249,9 +1249,9 @@ work is what is uncommitted."
 Besides the keyword and the log line: STARTED assigns a task to the
 caller when it has no assignee; any open state but TODO promotes a task
 from the backlog, which holds only TODO tasks; IN-REVIEW records
-SLOC_ACTUAL, or says why it cannot; DONE records it again when it can,
-still on the task's branch and not merged yet; DONE
-and CANCELED add a CLOSED line and move the task to CLOSED.org."
+SLOC_ACTUAL, or says why it cannot; DONE records it again on the
+task's branch, unless that is merged and the task has a size already;
+DONE and CANCELED add a CLOSED line and move the task to CLOSED.org."
   (let ((old (plist-get task :state))
         remarks)
     (mbork-tasks--rewrite-headline task :state new)
@@ -1299,8 +1299,9 @@ The columns: ID, state, priority, assignee, title."
 (defconst mbork-tasks-state-line-re
   (concat "- State \"\\([^\"]+\\)\" +from \"\\([^\"]*\\)\" +"
           "\\[[^]]+\\]\\( \\\\\\\\\\)?$")
-  "A LOGBOOK line of a state change, from its dash: the new state, the
-old one, and the backslashes that say a note follows.")
+  "A LOGBOOK line of a state change, from its dash.
+The groups: the new state, the old one, and the backslashes that say a
+note follows.")
 
 (defun mbork-tasks--last-log (task)
   "The newest state change in TASK's LOGBOOK: (NEW OLD NOTE), or nil.
@@ -1930,7 +1931,6 @@ under RCS, a deleted file keeps its history."
 
 (defconst mbork-tasks-help-described "help:print the list of commands"
   "The help command, as zsh's completion describes it.")
-
 
 (defun mbork-tasks--completion-lists ()
   "The lists the completion script completes from: (PLACEHOLDER . WORDS).
