@@ -38,9 +38,9 @@
   "The states of a closed task.")
 
 (defconst mbork-tasks-file-states
-  '(("TODO.org" . ("TODO" "STARTED" "IN-REVIEW" "WAITING"))
+  `(("TODO.org" . ,mbork-tasks-open-states)
     ("BACKLOG.org" . ("TODO"))
-    ("CLOSED.org" . ("DONE" "CANCELED")))
+    ("CLOSED.org" . ,mbork-tasks-closed-states))
   "The states each task file may hold.")
 
 (defconst mbork-tasks-file-roles
@@ -215,11 +215,27 @@ is stale."
       (set-buffer-modified-p nil))
     buffer))
 
-(defun mbork-tasks--write-buffer ()
-  "Write the current task buffer back to its file."
+(defun mbork-tasks--write-buffer (&optional path)
+  "Write the current buffer to PATH, by default its task file."
   (let ((coding-system-for-write 'utf-8-unix))
-    (write-region nil nil mbork-tasks--path nil 'silent))
+    (write-region nil nil (or path mbork-tasks--path) nil 'silent))
   (set-buffer-modified-p nil))
+
+(defun mbork-tasks--file-string (file)
+  "The contents of FILE, read as UTF-8."
+  (with-temp-buffer
+    (let ((coding-system-for-read 'utf-8))
+      (insert-file-contents file))
+    (buffer-string)))
+
+(defun mbork-tasks--property-drawer (properties)
+  "A property drawer holding PROPERTIES, an alist of names and values."
+  (concat ":PROPERTIES:\n"
+          (mapconcat (lambda (pair)
+                       (concat (format org-property-format (concat ":" (car pair) ":") (cdr pair))
+                               "\n"))
+                     properties "")
+          ":END:\n"))
 
 ;; Two commands at once -- two agents, say -- would each read the files,
 ;; change them and write them back, and the second write would lose the
@@ -309,16 +325,42 @@ The task directory is locked meanwhile; see `mbork-tasks--lock'."
 (defconst mbork-tasks-heading-re "\\`\\(T[0-9]+\\)\\(?:[ \t]+\\(.*\\)\\)?\\'"
   "A task's headline text: the ID, then the title.")
 
-(defun mbork-tasks--section-bounds (title)
-  "The bounds (BEG . END) of the top-level section TITLE, or nil.
-BEG is the start of its headline, END the start of the next top-level one."
+(defun mbork-tasks--subtree-end ()
+  "The end of the subtree at point: where the next headline of its level,
+or a higher one, starts."
+  (save-excursion (org-end-of-subtree t t) (point)))
+
+(defun mbork-tasks--top-headlines ()
+  "The top-level headlines of the current buffer, in order, as Org parses
+them: plists of :title (without the tags), :pos, :line, :keyword and
+:priority."
   (org-with-wide-buffer
    (goto-char (point-min))
-   (when (re-search-forward (format "^\\* %s[ \t]*\\(:.*:\\)?[ \t]*$"
-                                    (regexp-quote title))
-                            nil t)
-     (let ((beg (line-beginning-position)))
-       (cons beg (save-excursion (org-end-of-subtree t t) (point)))))))
+   (let (headlines)
+     (while (re-search-forward org-outline-regexp-bol nil t)
+       (when (= (org-current-level) 1)
+         (let ((components (org-heading-components)))
+           (push (list :title (or (nth 4 components) "")
+                       :pos (line-beginning-position)
+                       :line (line-number-at-pos)
+                       :keyword (nth 2 components)
+                       :priority (nth 3 components))
+                 headlines))))
+     (nreverse headlines))))
+
+(defun mbork-tasks--section-bounds (title)
+  "The bounds (BEG . END) of the top-level section TITLE, or nil.
+BEG is the start of its headline, END the start of the next top-level
+one.  A headline with a TODO keyword or a priority is no section."
+  (let ((headline (seq-find (lambda (headline)
+                              (and (equal (plist-get headline :title) title)
+                                   (null (plist-get headline :keyword))
+                                   (null (plist-get headline :priority))))
+                            (mbork-tasks--top-headlines))))
+    (when headline
+      (org-with-wide-buffer
+       (goto-char (plist-get headline :pos))
+       (cons (point) (mbork-tasks--subtree-end))))))
 
 (defun mbork-tasks--task-at-point (file)
   "The task whose headline is at point, in the buffer of FILE."
@@ -363,11 +405,14 @@ BEG is the start of its headline, END the start of the next top-level one."
           ((string-match-p "\\`[0-9]+\\'" id) (concat "T" id))
           (t (mbork-tasks--fail 1 "not a task ID: %s" id)))))
 
+(defun mbork-tasks--tasks-with-id (id tasks)
+  "The tasks among TASKS whose ID is ID."
+  (seq-filter (lambda (task) (equal (plist-get task :id) id)) tasks))
+
 (defun mbork-tasks--find (id)
   "The task with ID; stop when there is none, or several."
   (let* ((id (mbork-tasks--normalize-id id))
-         (found (seq-filter (lambda (task) (equal (plist-get task :id) id))
-                            (mbork-tasks--all-tasks))))
+         (found (mbork-tasks--tasks-with-id id (mbork-tasks--all-tasks))))
     (cond ((null found) (mbork-tasks--fail 1 "no task %s" id))
           ((cdr found)
            (mbork-tasks--fail 1 "%s is duplicated (%s); see `mbork-tasks renumber'" id
@@ -391,13 +436,17 @@ BEG is the start of its headline, END the start of the next top-level one."
   (let ((value (mbork-tasks--at task (org-entry-get nil property))))
     (and value (not (string-empty-p (string-trim value))) (string-trim value))))
 
+(defun mbork-tasks--blockers (task)
+  "The IDs in TASK's BLOCKED_BY."
+  (split-string (or (mbork-tasks--prop task "BLOCKED_BY") "")))
+
 (defun mbork-tasks--body-bounds ()
   "The bounds (BEG . END) of the description of the task at point.
 It starts after the planning line and the drawers, and ends where the
 task's subtree does."
   (save-excursion
     (org-back-to-heading t)
-    (let ((end (save-excursion (org-end-of-subtree t t) (point))))
+    (let ((end (mbork-tasks--subtree-end)))
       (org-end-of-meta-data t)
       (cons (min (point) end) end))))
 
@@ -409,9 +458,10 @@ task's subtree does."
 
 ;;;; Config
 
-(defun mbork-tasks--keyword-property (name)
-  "The value of the #+PROPERTY NAME in TODO.org, or nil."
-  (with-current-buffer (mbork-tasks--buffer "TODO.org")
+(defun mbork-tasks--keyword-property (name &optional file)
+  "The value of the #+PROPERTY NAME in the task file FILE, or nil.
+FILE is TODO.org by default: the lint makes every file's Config the same."
+  (with-current-buffer (mbork-tasks--buffer (or file "TODO.org"))
     (cdr (assoc name org-keyword-properties))))
 
 (defun mbork-tasks--assignees ()
@@ -464,11 +514,15 @@ only handle there, if there is only one."
 (defun mbork-tasks--lint-structure (file)
   "Findings about the top-level headlines and the Config of FILE."
   (with-current-buffer (mbork-tasks--buffer file)
-    (let (findings titles)
-      (org-with-wide-buffer
-       (goto-char (point-min))
-       (while (re-search-forward "^\\* \\(.*?\\)[ \t]*\\(:[[:alnum:]_@#%:]+:\\)?[ \t]*$" nil t)
-         (push (cons (match-string-no-properties 1) (line-number-at-pos)) titles)))
+    (let ((headlines (mbork-tasks--top-headlines))
+          findings titles)
+      (dolist (headline headlines)
+        (if (or (plist-get headline :keyword) (plist-get headline :priority))
+            (push (mbork-tasks--finding file (plist-get headline :line) 'error
+                                        "a TODO keyword or priority on top-level headline \"%s\""
+                                        (plist-get headline :title))
+                  findings)
+          (push (cons (plist-get headline :title) (plist-get headline :line)) titles)))
       (setq titles (nreverse titles))
       (dolist (title mbork-tasks-top-headlines)
         (unless (assoc title titles)
@@ -479,7 +533,7 @@ only handle there, if there is only one."
           (push (mbork-tasks--finding file (cdr title) 'warning
                                       "unexpected top-level headline \"%s\"" (car title))
                 findings)))
-      (let ((version (cdr (assoc "TASKS_FORMAT" org-keyword-properties))))
+      (let ((version (mbork-tasks--keyword-property "TASKS_FORMAT" file)))
         (unless (equal version mbork-tasks-format-version)
           (push (mbork-tasks--finding file 1 'error "TASKS_FORMAT is %s, not %s"
                                       (or version "missing") mbork-tasks-format-version)
@@ -549,7 +603,7 @@ Org reads as settings of the whole file."
       (let ((assignee (mbork-tasks--prop task "ASSIGNEE")))
         (when (and assignee (not (member assignee team)))
           (add 'error "ASSIGNEE %s is not in ASSIGNEE_ALL" assignee)))
-      (dolist (blocker (split-string (or (mbork-tasks--prop task "BLOCKED_BY") "")))
+      (dolist (blocker (mbork-tasks--blockers task))
         (unless (member blocker ids)
           (add 'error "BLOCKED_BY names %s, which is no task" blocker)))
       (when (and (member state mbork-tasks-open-states)
@@ -683,10 +737,7 @@ line, which would change the settings of the whole file."
 See `mbork-tasks--check-text' for what it must not hold."
   (unless (file-readable-p file)
     (mbork-tasks--fail 1 "cannot read %s" file))
-  (let ((text (with-temp-buffer
-                (let ((coding-system-for-read 'utf-8))
-                  (insert-file-contents file))
-                (buffer-string))))
+  (let ((text (mbork-tasks--file-string file)))
     (mbork-tasks--check-text text file what)
     (setq text (string-trim-right text))
     (if (string-empty-p text) "" (concat text "\n"))))
@@ -964,10 +1015,9 @@ The line is the one Org writes itself, newest first; Org writes it from
 (defun mbork-tasks--move (task target)
   "Move TASK to the end of the * Tasks section of the file TARGET.
 Return the task as it is after the move."
-  (let ((text (mbork-tasks--at task
-                (let ((end (save-excursion (org-end-of-subtree t t) (point))))
-                  (prog1 (buffer-substring-no-properties (point) end)
-                    (delete-region (point) end))))))
+  (let ((text (mbork-tasks--subtree-text task)))
+    (mbork-tasks--at task
+      (delete-region (point) (mbork-tasks--subtree-end)))
     (let ((start (mbork-tasks--append-task target text)))
       (with-current-buffer (mbork-tasks--buffer target)
         (save-excursion
@@ -1118,7 +1168,7 @@ NOTE is nil when the entry has none.  The newest is the first State
 line of the drawer, which may come after other lines: Emacs puts its
 CLOCK lines on top too."
   (mbork-tasks--at task
-    (let ((end (save-excursion (org-end-of-subtree t t) (point))))
+    (let ((end (mbork-tasks--subtree-end)))
       (when (re-search-forward "^[ \t]*:LOGBOOK:[ \t]*$" end t)
         (when (re-search-forward
                (concat "^\\(?:[ \t]*:END:[ \t]*$\\|"
@@ -1142,15 +1192,14 @@ CLOCK lines on top too."
   "The IDs in TASK's BLOCKED_BY that name a task among TASKS not closed yet."
   (seq-filter (lambda (id)
                 (seq-some (lambda (other)
-                            (and (equal (plist-get other :id) id)
-                                 (member (plist-get other :state) mbork-tasks-open-states)))
-                          tasks))
-              (split-string (or (mbork-tasks--prop task "BLOCKED_BY") ""))))
+                            (member (plist-get other :state) mbork-tasks-open-states))
+                          (mbork-tasks--tasks-with-id id tasks)))
+              (mbork-tasks--blockers task)))
 
 (defun mbork-tasks--subtree-text (task)
   "The whole Org text of TASK."
   (mbork-tasks--at task
-    (buffer-substring-no-properties (point) (save-excursion (org-end-of-subtree t t) (point)))))
+    (buffer-substring-no-properties (point) (mbork-tasks--subtree-end))))
 
 (defun mbork-tasks--notes-file (id)
   "The notes file of the task ID."
@@ -1211,10 +1260,10 @@ STAMP and AUTHOR are nil when Current was never written."
           (let ((current (mbork-tasks--section-bounds "Current")))
             (delete-region (car current) (cdr current))
             (goto-char (car current))
-            (insert "* Current\n:PROPERTIES:\n"
-                    (format org-property-format ":WRAPPED:" (mbork-tasks--stamp)) "\n"
-                    (format org-property-format ":WRAPPED_BY:" me) "\n"
-                    ":END:\n" text))
+            (insert "* Current\n"
+                    (mbork-tasks--property-drawer `(("WRAPPED" . ,(mbork-tasks--stamp))
+                                                    ("WRAPPED_BY" . ,me)))
+                    text))
           (make-directory (file-name-directory path) t)
           (mbork-tasks--write-buffer)
           (push path mbork-tasks--written))
@@ -1269,9 +1318,7 @@ work tree, else to RCS, creating RCS/."
       (mbork-tasks--fail 1 "%s already holds %s" (abbreviate-file-name dir)
                          (string-join existing ", ")))
     (make-directory dir t)
-    (let ((template (with-temp-buffer
-                      (insert-file-contents mbork-tasks-template)
-                      (buffer-string))))
+    (let ((template (mbork-tasks--file-string mbork-tasks-template)))
       (dolist (name mbork-tasks-file-names)
         (with-temp-buffer
           (insert (replace-regexp-in-string
@@ -1279,8 +1326,7 @@ work tree, else to RCS, creating RCS/."
                    (replace-regexp-in-string "{{ROLE}}" (cdr (assoc name mbork-tasks-file-roles))
                                              template t t)
                    t t))
-          (let ((coding-system-for-write 'utf-8-unix))
-            (write-region nil nil (expand-file-name name dir) nil 'silent)))))
+          (mbork-tasks--write-buffer (expand-file-name name dir)))))
     (unless (mbork-tasks--git-top-p dir)
       (make-directory (expand-file-name "RCS" dir) t)
       (let ((default-directory dir))
@@ -1349,14 +1395,7 @@ work tree, else to RCS, creating RCS/."
              (start (mbork-tasks--append-task
                      file
                      (concat (mbork-tasks--headline-text "TODO" priority id title tags) "\n"
-                             ":PROPERTIES:\n"
-                             (mapconcat (lambda (pair)
-                                          (concat (format org-property-format
-                                                          (concat ":" (car pair) ":")
-                                                          (cdr pair))
-                                                  "\n"))
-                                        properties "")
-                             ":END:\n"
+                             (mbork-tasks--property-drawer properties)
                              body))))
         (when tags
           (with-current-buffer (mbork-tasks--buffer file)
@@ -1670,20 +1709,18 @@ added last.  The new ID is the one given, or the next free one."
     (mbork-tasks--require-clean mbork-tasks-duplicate-re)
     (let* ((old (mbork-tasks--normalize-id (car args)))
            (tasks (mbork-tasks--all-tasks))
-           (same (seq-filter (lambda (task) (equal (plist-get task :id) old)) tasks))
+           (same (mbork-tasks--tasks-with-id old tasks))
            (task (car (last (seq-sort-by (lambda (task) (or (mbork-tasks--prop task "CREATED") ""))
                                          #'string< same))))
            (new (if (cdr args) (mbork-tasks--normalize-id (nth 1 args)) (mbork-tasks--next-id)))
            (duplicated (cdr same))
-           (mentions (seq-filter (lambda (other)
-                                   (member old (split-string
-                                                (or (mbork-tasks--prop other "BLOCKED_BY") ""))))
+           (mentions (seq-filter (lambda (other) (member old (mbork-tasks--blockers other)))
                                  tasks))
            (notes (mbork-tasks--notes-file old))
            remarks)
       (unless task
         (mbork-tasks--fail 1 "no task %s" old))
-      (when (seq-some (lambda (other) (equal (plist-get other :id) new)) tasks)
+      (when (mbork-tasks--tasks-with-id new tasks)
         (mbork-tasks--fail 1 "%s exists already" new))
       (mbork-tasks--rewrite-headline task :id new)
       (cond ((and duplicated mentions)
@@ -1693,11 +1730,10 @@ added last.  The new ID is the one given, or the next free one."
                    remarks))
             (mentions
              (dolist (other mentions)
-               (mbork-tasks--at other
-                 (org-entry-put nil "BLOCKED_BY"
-                                (mapconcat (lambda (id) (if (equal id old) new id))
-                                           (split-string (org-entry-get nil "BLOCKED_BY"))
-                                           " "))))
+               (let ((blockers (mapcar (lambda (id) (if (equal id old) new id))
+                                       (mbork-tasks--blockers other))))
+                 (mbork-tasks--at other
+                   (org-entry-put nil "BLOCKED_BY" (string-join blockers " ")))))
              (push (format "BLOCKED_BY updated in %s"
                            (mapconcat (lambda (other) (plist-get other :id)) mentions ", "))
                    remarks)))
@@ -1748,11 +1784,8 @@ falls out of step with them."
   "Print the shell completion script, its lists filled in from the code."
   (unless (equal args '("bash"))
     (mbork-tasks--fail 1 "usage: mbork-tasks completion bash"))
-  (let ((script (with-temp-buffer
-                  (let ((coding-system-for-read 'utf-8))
-                    (insert-file-contents (expand-file-name "completion.bash"
-                                                            mbork-tasks-directory)))
-                  (buffer-string))))
+  (let ((script (mbork-tasks--file-string (expand-file-name "completion.bash"
+                                                            mbork-tasks-directory))))
     (dolist (entry (mbork-tasks--completion-lists))
       (setq script (string-replace (car entry) (string-join (cdr entry) " ") script)))
     (princ script)))

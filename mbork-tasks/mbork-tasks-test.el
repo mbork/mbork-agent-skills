@@ -153,6 +153,19 @@
         (replace-match "WIP_K 4")))
     (should (string-match-p "Config differs" (cadr (mbork-tasks-test--run "lint"))))))
 
+(ert-deftest mbork-tasks-test-lint-keyword-on-section ()
+  (mbork-tasks-test--in-dir
+    (let ((path (expand-file-name "TODO.org" dir)))
+      (with-temp-file path
+        (insert-file-contents path)
+        (goto-char (point-min))
+        (re-search-forward "^\\* Tasks")
+        (replace-match "* DONE Tasks")))
+    (let ((result (mbork-tasks-test--run "lint")))
+      (should (equal (car result) 1))
+      (should (string-match-p "keyword or priority on top-level headline \"Tasks\""
+                              (cadr result))))))
+
 (ert-deftest mbork-tasks-test-lint-wip-limit ()
   (mbork-tasks-test--in-dir
     (mbork-tasks-test--insert-tasks
